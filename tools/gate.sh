@@ -18,14 +18,12 @@
 # Run it before every push; `CLAUDE.md`'s app-first rule 1 already asked for
 # pytest, and this is the rest of what the branch used to be checked for.
 #
-#     tools/gate.sh          # all required desktop stages, one after another
+#     tools/gate.sh          # all stages, one after another
 #     tools/gate.sh py       # just the Python suite
 #     tools/gate.sh wheel    # just: does the artifact we ship actually import
-#     tools/gate.sh node     # just the JavaScript suites
-#     tools/gate.sh ui       # desktop build, lint and behavior scenarios
-#     tools/gate.sh tauri    # just the desktop shell: cargo check and cargo test, offline
+#     tools/gate.sh node     # just the JavaScript extension suite
 #
-# With no argument the stages run one after another: py, wheel, node, ui, tauri.
+# With no argument the stages run: py, node, wheel.
 # A failed stage stops the run and the gate names it. Inside the python stage the
 # order is cheap-first: version, ruff, the three mypy runs, then pytest.
 #
@@ -91,8 +89,8 @@ export PYTHON
 
 only="${1:-all}"
 case "$only" in
-    all|py|wheel|node|ui|tauri) ;;
-    *) echo "unknown gate: $only (expected: all, py, node, ui, tauri, wheel)" >&2; exit 2 ;;
+    all|py|wheel|node) ;;
+    *) echo "unknown gate: $only (expected: all, py, node, wheel)" >&2; exit 2 ;;
 esac
 
 # pytest workers. Two by default, so a run does not take every core while the
@@ -262,119 +260,12 @@ gate_node() {
     fi
 }
 
-gate_ui() {
-    step "desktop interface build, behavior checks and lint"
-    # `|| return 1` because this function runs as `"gate_ui" || rc=$?`, where
-    # bash suspends errexit: without it a failed build would fall through to
-    # the behavior checks and the stage would read as passed.
-    (cd kriko-ui && bun run build && bun run lint) || return 1
-    local ui_out ui_status=0 ui_count
-    ui_out=$(cd kriko-ui && node --test --test-reporter=tap tests/*.test.mjs 2>&1) || ui_status=$?
-    printf '%s\n' "$ui_out"
-    [ "$ui_status" = 0 ] || return "$ui_status"
-    ui_count=$(printf '%s' "$ui_out" | sed -n 's/^# tests \([0-9][0-9]*\).*/\1/p' | tail -1)
-    if [ "${ui_count:-0}" -lt 4 ]; then
-        echo "desktop behavior checks are incomplete: expected at least 4 scenarios, got ${ui_count:-0}" >&2
-        return 1
-    fi
-}
-
-
-
-gate_tauri() {
-    CRATE="kriko-ui/src-tauri"
-    # Set by every path that could not run a real check. The stage then exits 3,
-    # and the summary prints *skipped* rather than *passed* — three distinct
-    # skips used to report as `passed` here (no cargo, a cold --offline
-    # registry, a missing cross target), so a green tick could mean "never ran",
-    # which is the one thing this file exists to prevent.
-    skipped=0
-    CARGO="$(command -v cargo || true)"
-    if [ -z "$CARGO" ]; then
-        CARGO_BIN="${CARGO_HOME:-$HOME/.cargo}/bin/cargo"
-        [ -x "$CARGO_BIN" ] && CARGO="$CARGO_BIN"
-    fi
-
-    if [ -z "$CARGO" ]; then
-        step "cargo check (kriko-ui/src-tauri)"
-        echo "no cargo on this machine — skipping. pytest's test_the_shell_is_valid_rust.py still reads the shell's sources above; a real compile needs a Rust toolchain (rustup.rs) or the Windows host that builds the installer."
-        skipped=1
-    else
-        export PATH="$(dirname "$CARGO"):$PATH"
-        # Reuse the shipping cache on hosts with little disk space. Both
-        # profiles still compile and run the same checks and tests.
-        cargo_profile_args=()
-        case "${KRIKO_GATE_CARGO_PROFILE:-dev}" in
-            dev) ;;
-            release) cargo_profile_args=(--release) ;;
-            *) echo "KRIKO_GATE_CARGO_PROFILE must be dev or release" >&2; exit 2 ;;
-        esac
-
-        # Offline on purpose: a gate that fetches is a gate that fails for the
-        # network. A cold registry cache is a skip with its remedy, never a
-        # red tick that was not a test result.
-        _shell_cargo() {
-            local desc="$1"; shift
-            local out status
-            out=$(cd "$CRATE" && cargo "$@" --locked --offline 2>&1)
-            status=$?
-            printf '%s\n' "$out"
-            [ "$status" = 0 ] && return 0
-            if printf '%s' "$out" | grep -qiE "failed to get |spurious network error|unable to get packages from source|offline mode|no matching package named|attempting to make an HTTP request"; then
-                echo "skipping $desc — the cargo registry cache is not warm and this gate runs --offline; run \`cargo fetch --locked\` once in $CRATE (needs network), then re-run"
-                return 2
-            fi
-            return 1
-        }
-
-        step "cargo check (kriko-ui/src-tauri)"
-        result=0
-        _shell_cargo "the cargo check" check "${cargo_profile_args[@]}" || result=$?
-        [ "$result" = 1 ] && exit 1
-        [ "$result" = 2 ] && skipped=1
-
-        if [ "$result" = 0 ]; then
-            step "cargo test (kriko-ui/src-tauri)"
-            result=0
-            _shell_cargo "the cargo tests" test "${cargo_profile_args[@]}" || result=$?
-            [ "$result" = 1 ] && exit 1
-            [ "$result" = 2 ] && skipped=1
-        fi
-
-        # The Windows-only code (tray, single instance, window sizing, the
-        # failure box) compiles only for Windows, and the reader is on
-        # Windows. Off a Windows host it is checked by cross-compiling when
-        # the target is installed; otherwise the gate says it was not.
-        case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) win_host=1 ;; *) win_host=0 ;; esac
-        if [ "$result" = 0 ] && [ "$win_host" = 0 ]; then
-            step "cargo check --target x86_64-pc-windows-gnu (kriko-ui/src-tauri)"
-            if command -v rustup >/dev/null 2>&1 && rustup target list --installed 2>/dev/null | grep -qx x86_64-pc-windows-gnu; then
-                result=0
-                _shell_cargo "the Windows cargo check" check --target x86_64-pc-windows-gnu "${cargo_profile_args[@]}" || result=$?
-                [ "$result" = 1 ] && exit 1
-            else
-                echo "not checked for Windows: the x86_64-pc-windows-gnu target is not installed (\`rustup target add x86_64-pc-windows-gnu\` adds it)"
-                skipped=1
-            fi
-        fi
-    fi
-    if [ -n "$CARGO" ]; then
-        CRATE="kriko-harness"
-        step "cargo test (kriko-harness)"
-        result=0
-        _shell_cargo "the helper's cargo tests" test "${cargo_profile_args[@]}" || result=$?
-        [ "$result" = 1 ] && exit 1
-        [ "$result" = 2 ] && skipped=1
-    fi
-    [ "$skipped" = 1 ] && exit 3
-    return 0
-}
-
+# Nothing below: UI and Tauri gates were removed with the desktop app.
 summary() {
     local wall="$1" n
     local -a failed=() skipped=()
     printf '\n\033[1m── gate summary\033[0m\n'
-    for n in py wheel node ui tauri; do
+    for n in py wheel node; do
         [ -n "${verdict_of[$n]:-}" ] || continue
         printf '  %-7s %-16s %s\n' "$n" "${verdict_of[$n]}" "$(fmt_ms "${took_ms[$n]}")"
         # 3 is "this stage could not run a real check" — reported, and never a
@@ -409,7 +300,7 @@ summary() {
 # It runs alone afterwards, where it can neither starve a test nor leave a
 # half-built copy for one to find.
 run_all_concurrently() {
-    local -a stages=(py node ui tauri)
+    local -a stages=(py node)
     local -A name_of=() started=()
     local n rc done_pid remaining t0 verdict
     t0=$(now_ms)
@@ -456,7 +347,7 @@ run_all_concurrently() {
 run_all_in_order() {
     local n t0 s rc
     t0=$(now_ms)
-    for n in py wheel node ui tauri; do
+    for n in py wheel node; do
         current_stage=$n
         s=$(now_ms)
         # The exit code was being dropped here (`verdict_of[$n]=passed` whatever

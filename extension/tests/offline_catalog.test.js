@@ -125,3 +125,59 @@ test("the fold makes a Turkish title match an ASCII catalogue value", () => {
   assert.equal(KrikoOffline.fold("Yıkama Makinesi"), "yikama makinesi");
   assert.equal(KrikoOffline.fold("MOTOR"), "motor");
 });
+
+test("recognised verdict matches VERDICT_WORD and word boundaries prevent 3-char false positives", () => {
+  const { KrikoOffline } = load();
+  const catalog = KrikoOffline.buildCatalog({
+    packs: [["org.example.audio", "Audio", "1.0.0"]],
+    subjects: [
+      ["s1", "org.example.audio", "product", "Sony WH-1000XM5"],
+      ["s2", "org.example.audio", "product", "Mini X5"],
+    ],
+    subject_aliases: [
+      ["s1", "org.example.audio", "xm5", "en", "attribution_safe"],
+    ],
+    attributes: [
+      ["a1", "org.example.audio", "s1", "brand", "Sony", null, null, null, null, 1],
+      ["a2", "org.example.audio", "s1", "model", "WH-1000XM5", null, null, null, null, 1],
+      ["a3", "org.example.audio", "s2", "brand", "Acme", null, null, null, null, 1],
+      ["a4", "org.example.audio", "s2", "model", "X5", null, null, null, null, 1],
+    ],
+    claims: [
+      ["c1", "org.example.audio", "s1", "defect", "build", "medium"],
+    ],
+    claim_text: [
+      ["c1", "org.example.audio", "en", "Hinge stress crack", "Foldable hinge plastic cracks.", ""],
+    ],
+  }, { pack_id: "org.example.audio", version: "1.0.0" });
+
+  const aliasHit = KrikoOffline.match([catalog], { title: "Sony XM5 Review" });
+  assert.equal(aliasHit.readable, true);
+  assert.equal(aliasHit.verdict, "recognised");
+  assert.equal(aliasHit.claims.length, 1);
+
+  const falsePos = KrikoOffline.match([catalog], { title: "Acme X500 Pro Router" });
+  assert.equal(falsePos.readable, false);
+  assert.equal(falsePos.coverage, "UNKNOWN_PRODUCT");
+});
+
+test("offline search, subjectView, and diagnose work over catalogs without an engine", () => {
+  const { KrikoSqlite, KrikoOffline } = load();
+  const catalog = KrikoOffline.buildCatalog(KrikoSqlite.read(PACK, KrikoOffline.TABLES), {
+    pack_id: "org.example.kettles", version: "1.0.0",
+  });
+  const hits = KrikoOffline.searchCatalogs([catalog], "northstar", 10);
+  assert.ok(hits.length >= 1);
+  assert.equal(hits[0].offline, true);
+  assert.equal(hits[0].subject_id, "s-kettle");
+
+  const view = KrikoOffline.subjectViewFromCatalogs([catalog], "org.example.kettles", "s-kettle");
+  assert.ok(view);
+  assert.equal(view.readable, true);
+  assert.equal(view.verdict, "recognised");
+  assert.equal(view.claims.length, 2);
+
+  const diag = KrikoOffline.diagnoseFromCatalogs([catalog], { title: "Northstar Kettle X200", fields: {} });
+  assert.equal(diag.outcome.method, "offline_catalog");
+  assert.ok(diag.considered.length >= 1);
+});

@@ -7,16 +7,15 @@
 [![website](https://img.shields.io/badge/kriko.cc-known%20problems-1F3A63?style=flat-square&labelColor=0B1020)](https://kriko.cc/problems/)
 
 Kriko answers one question about the product you are looking at: *what is known
-to go wrong with this exact one*. It runs on your computer — a desktop app for
-Windows, with an Apple Silicon macOS build made from source, and a browser
-extension — and keeps the source beside every finding.
-Installed catalog lookups work offline. Research uses the agent or model you
-choose, and a paid provider bills your own account.
+to go wrong with this exact one*. It runs **standalone inside the browser
+extension** — with offline `.kpack` catalog matching, search, product dossiers,
+local compare shortlist, and a dithered sunset backdrop — and optionally
+connects to the local Python engine (`python -m app.web` / `kriko`) when you
+want deep agent research or custom pack workflows.
 
-**[Download the Windows installer](https://github.com/Berbadov/kriko/releases/latest/download/kriko-0.4.1-x86_64-setup.exe)** ·
-[Browser extension](https://chromewebstore.google.com/detail/kriko/bdifnaggafjokndlpjgmlfappcoehdjb) ·
-[Website](https://kriko.cc) ·
-[Known problems by product](https://kriko.cc/problems/) (no app needed)
+**[Browser extension](extension/README.md)** ·
+[Known problems by product](https://kriko.cc/problems/) ·
+[Website](https://kriko.cc)
 
 <p align="center">
   <a href="https://kriko.cc/guide/"><img src="docs/images/hero.webp" alt="The listing tells half the story. The Kriko panel beside a phone listing shows two reported faults, each with the page it was reported on."></a>
@@ -89,39 +88,29 @@ repositories. See the [changelog](CHANGELOG.md) for the release scope.
   </tr>
 </table>
 
-## Install
+## Install the extension
 
-| Artifact | Use |
-|---|---|
-| `kriko-0.4.1-x86_64-setup.exe` | Per-user Windows installer; no administrator rights required. |
-| `kriko-0.4.1-win64-portable.zip` | Extract the whole archive and open `kriko.exe`. |
+Kriko is extension-first: load the browser extension and run standalone in your browser, no desktop installer needed.
 
-1. Open Kriko, choose an agent in **Settings → Research → Agents** and press **Check connection**.
-2. Open **Catalogs → Find release catalogs** and install one, or import a
-   `.kpack` file. Research also works with no catalog installed.
-3. Add [Kriko to Chrome, Edge or Brave](https://chromewebstore.google.com/detail/kriko/bdifnaggafjokndlpjgmlfappcoehdjb),
-   keep the desktop app running, and press the toolbar button or **Alt + K** on a
-   product listing.
+- **Chromium (Chrome, Edge, Brave)**: enable Developer mode in `chrome://extensions` and load the unpacked `extension/` folder.
+- **Firefox**: build `python packaging/build_extension.py --output kriko-firefox.xpi` and install as an add-on.
 
-The installer is unsigned, so Windows may warn before it runs. Published desktop
-artifacts are Windows x86_64. A native Apple Silicon build is made from source
-by the desktop recipe — `kriko-ui/package-macos.sh` — and is not a release
-download yet. Details: [Windows installation](docs/INSTALL_WINDOWS.md),
-[macOS installation](docs/INSTALL_MACOS.md).
+Then:
+
+1. Open extension **Settings -> Catalogs** and click **Update catalogs** (or **Import `.kpack` file** directly).
+2. Under **Sites**, allow any listing sites (or click **Read all product pages**).
+3. Press the toolbar button or **Alt + K** on any product page.
+
+The local Python CLI and API server (`kriko` / `python -m app.web`) are optional for building catalogs, running `kriko tui`, or delegating live research turns.
 
 ## What it does
 
-- Asks about a product, compares options and continues the same conversation.
-- Shows sourced problems, exact variants, specifications and coverage gaps —
-  beside the listing through the extension, or in the app.
-- Watches a price, ranks a shortlist to one pick, and asks later whether a
-  purchase held up.
-- Keeps catalogs, conversations and research history on your computer.
+- Matches products offline from installed `.kpack` catalogs inside IndexedDB using SQLite tables (`subjects`, `subject_aliases`, `terms`, `term_aliases`, `attributes`, `relations`, `claims`, `sources`, `evidence`).
+- Searches across installed catalogs, views product dossiers in-panel, diagnoses identity matching, and keeps a local compare shortlist and doubt filter without needing any running server.
+- Shows sourced problems, exact variants, specifications, and coverage gaps beside any listing.
+- Optionally connects to a local `kriko` engine (`http://127.0.0.1:8787`) for agent research, price watches, and pack authoring (`docs/USAGE.md`).
 
-Kriko Agent is experimental and runs on your own provider keys; shared access and
-the trial are in [shared access](docs/security/shared-access.md). The app's
-screens and how to grow knowledge are in [Usage](docs/USAGE.md); matching, the
-catalog lifecycle and layering are in [How it works](docs/HOW_IT_WORKS.md).
+The catalog lifecycle and layering are documented in [How it works](docs/HOW_IT_WORKS.md) and [Architecture](docs/ARCHITECTURE.md).
 
 ## The stack, measured
 
@@ -157,19 +146,17 @@ provider you chose.
 
 ## Build and verify
 
-Source work needs Python 3.13+, Bun 1.4.5 and a Rust toolchain for the native
-shell. Node 22 runs the JavaScript suites; Bun installs and builds them.
+Source work uses Python 3.13+, Node 22, and Bun 1.4.5.
 
 ```bash
 tools/setup.sh
-cd kriko-ui && bun install --frozen-lockfile && cd ..
+bun install --frozen-lockfile
 tools/gate.sh
 ```
 
-The gate covers Python, the wheel, the extension and website tests, the desktop
-app's TypeScript and behavior, and the native checks; a missing native check is
-incomplete, not a passing release. See [Architecture](docs/ARCHITECTURE.md), the
-[desktop build recipe](kriko-ui/README.md), and
+The gate covers Python (`ruff`, `mypy`, `pytest`), the wheel smoke build, and the
+extension JavaScript suite (`npm test`). See [Architecture](docs/ARCHITECTURE.md),
+the [extension guide](extension/README.md), and
 [report a problem](https://github.com/Berbadov/kriko/issues).
 
 ## License

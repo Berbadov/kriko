@@ -428,10 +428,31 @@
 .lite-panel[data-mounting="1"] { animation: liteIn var(--dur-quick) var(--ease-out) both; }
 .lite-panel[data-closing="1"]  { animation: liteOut var(--dur-fast) var(--ease-in) both; }
 
+.lite-sunset-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  opacity: 0.24;
+  transition: opacity var(--dur-med) var(--ease-out);
+}
+:host([data-glass="solid"]) .lite-sunset-sky {
+  opacity: 0.12;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .lite-sunset-sky { opacity: 0.12; }
+}
+
 /* ─────────────────────────────────────────────
    Header: a 44px instrument strip
    ───────────────────────────────────────────── */
 .lite-header {
+  position: relative;
+  z-index: 1;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -439,7 +460,7 @@
   padding: 8px 8px 8px 16px;
   min-height: 44px;
   border-bottom: 1px solid var(--border);
-  background: var(--bg-header);
+  background: rgba(var(--bg-panel-rgb), 0.72);
   color: var(--fg);
   cursor: grab;
 }
@@ -477,6 +498,8 @@
    Body
    ───────────────────────────────────────────── */
 .lite-body {
+  position: relative;
+  z-index: 1;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;

@@ -1162,11 +1162,34 @@ def build_parser(command: str | None = None) -> argparse.ArgumentParser:
     _add_json(p)
     p.set_defaults(fn=cmd_operations, needs_store=False)
 
+    p = sub.add_parser("mcp", help="run the MCP stdio server against --store")
+    p.set_defaults(fn=cmd_mcp, needs_store=False)
+
     return parser
+
+
+def cmd_mcp(args, _store) -> int:
+    from app import mcp_server
+
+    if getattr(args, "store", None):
+        mcp_server.STORE_PATH = Path(args.store)
+    mcp_server.mcp.run()
+    return 0
 
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if "--mcp" in argv:
+        from app import mcp_server
+
+        clean = [a for a in argv if a != "--mcp"]
+        store_parser = argparse.ArgumentParser(add_help=False)
+        store_parser.add_argument("--store", default=None)
+        parsed, _ = store_parser.parse_known_args(clean)
+        if parsed.store:
+            mcp_server.STORE_PATH = Path(parsed.store)
+        mcp_server.mcp.run()
+        return 0
     args = build_parser(_peek_command(argv)).parse_args(argv)
     if getattr(args, "needs_store", True):
         from kriko.store.db import connect

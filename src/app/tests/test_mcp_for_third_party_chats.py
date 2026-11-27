@@ -276,7 +276,7 @@ def _find(launcher, root, probe, environ=None, which=lambda name: None, executab
 def test_the_launcher_uses_the_venv_it_finds_and_says_where_the_source_is(tmp_path):
     launcher, root = _launcher(), _checkout(tmp_path)
     argv, env, how = _find(launcher, root, lambda py, src: True)
-    assert argv == [str(root / ".venv/bin/python"), "-m", "app.sidecar"]
+    assert argv == [str(root / ".venv/bin/python"), "-m", "app.cli"]
     assert env == {"PYTHONPATH": str(root / "src")}
     assert "venv" in how
 

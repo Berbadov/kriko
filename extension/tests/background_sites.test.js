@@ -97,7 +97,7 @@ test("a granted site is registered, with the panel's scripts in order",
     const script = h.state.registered[0];
     assert.equal(script.id, NEW_ID);
     assert.deepEqual(script.matches, [NEW_ORIGIN]);
-    // `hover_lite.js` calls into `icons.js`, `claim_card.js`, `buyer_card.js` and `run_progress.js`, so the order
+    // `hover_lite.js` calls into `icons.js`, `claim_card.js`, `buyer_card.js`, `run_progress.js` and `sunset_sky.js`, so the order
     // is load-bearing, not cosmetic.
     assert.deepEqual(script.js, [
       "content.js",
@@ -105,6 +105,7 @@ test("a granted site is registered, with the panel's scripts in order",
       "hover_lite/claim_card.js",
       "hover_lite/buyer_card.js",
       "hover_lite/run_progress.js",
+      "hover_lite/sunset_sky.js",
       "hover_lite/hover_lite.js",
     ]);
     assert.equal(script.runAt, "document_idle");

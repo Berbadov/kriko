@@ -218,7 +218,8 @@ def _collect_keys(node, keys=None):
 #: those two hosts once, on the reader's press, before anything is downloaded.
 #: Nothing runs at page-load time and no catalog is fetched without that press.
 ALLOWED_HOSTS = ("127.0.0.1", "localhost", "[::1]",
-                 "github.com", "objects.githubusercontent.com")
+                 "github.com", "objects.githubusercontent.com",
+                 "release-assets.githubusercontent.com")
 
 #: A URL in a comment paints nothing and fetches nothing. Stripped first, for
 #: the same reason `tokens.test.ts` strips comments before hunting colours:

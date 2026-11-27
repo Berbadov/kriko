@@ -355,9 +355,16 @@
     return state.theme || "light";
   }
 
+  let sunsetSky = null;
+
+  function syncSunsetSky() {
+    if (sunsetSky) sunsetSky.repaint();
+  }
+
   function paintTheme() {
     const theme = currentTheme();
     if (hostEl) hostEl.dataset.theme = theme;
+    syncSunsetSky();
     const button = panel?.querySelector(".lite-btn-theme");
     if (!button) return;
     // The icon is the way out of the theme the panel is in, so it names the
@@ -408,6 +415,7 @@
 
   function paintMotion() {
     if (hostEl) hostEl.dataset.motion = currentMotion();
+    syncSunsetSky();
   }
 
   function readMotion() {
@@ -850,23 +858,17 @@
   // Raise the desktop app on a route. Not a link: a page cannot bring a
   // native window to the front, and the link this replaced opened the report
   // in a second browser tab beside the app the reader already had running.
-  function openInApp(route, fallbackUrl) {
+  function openInApp(route, fallbackUrl, onUnavailable) {
     chrome.runtime.sendMessage(
       { type: "OPEN_IN_APP", payload: { route, fallbackUrl } },
       (response) => {
-        // The app raising itself is the feedback, and a tab opening is the
-        // feedback when there is no app to raise — so success needs no toast
-        // and this panel grows no notification system for it.
-        //
-        // Two kinds of failure reach here, and only one is for the reader.
-        // APP_NOT_RUNNING is the engine simply not being up — that is not a
-        // defect, it is the current state of the world, and the reader
-        // should see it in place rather than get a silent no-op. Anything
-        // else means this extension built a route the app refused, which is
-        // a defect in *our* code and belongs where a developer will find it.
         if (chrome.runtime.lastError || (response && !response.ok)) {
           const message = chrome.runtime.lastError?.message || response?.error;
           if (["APP_NOT_RUNNING", "APP_NOT_RESPONDING", "DESKTOP_NOT_CONNECTED"].includes(response?.code)) {
+            if (typeof onUnavailable === "function") {
+              onUnavailable();
+              return;
+            }
             showFooterStatus(message);
           } else {
             console.warn(`Kriko: app refused route ${route}`);
@@ -874,6 +876,37 @@
         }
       }
     );
+  }
+
+  function viewOfflineSubject(subjectId, packId, onMissing) {
+    if (!subjectId) return;
+    chrome.runtime.sendMessage(
+      { type: "VIEW_OFFLINE_SUBJECT", payload: { subject_id: subjectId, pack_id: packId || "" } },
+      (response) => {
+        if (!chrome.runtime.lastError && response?.ok && response.result) {
+          state.pipeline = "result";
+          state.result = response.result;
+          state.searchOpen = false;
+          state.errorMsg = "";
+          state.errorCode = "";
+          renderBody();
+          renderCounts();
+          return;
+        }
+        if (typeof onMissing === "function") onMissing();
+      },
+    );
+  }
+
+  function openSubjectRow(row) {
+    const subjectId = row?.subject_id || "";
+    if (!subjectId) return;
+    const route = `subject/${encodeURIComponent(subjectId)}`;
+    if (row?.offline || state.result?.offline) {
+      viewOfflineSubject(subjectId, row?.pack_id || "", () => openInApp(route, appUrlFor(route)));
+      return;
+    }
+    openInApp(route, appUrlFor(route), () => viewOfflineSubject(subjectId, row?.pack_id || ""));
   }
 
   // A one-line status shown next to the footer's app buttons, for a failure
@@ -2200,6 +2233,14 @@
       (state.searchOpen ? closeSearch() : openSearch()));
     closeBtn.addEventListener("click", closePanel);
     panel.querySelector(".lite-btn-theme").addEventListener("click", toggleTheme);
+    const skyCanvas = panel.querySelector(".lite-sunset-sky");
+    sunsetSky = skyCanvas && window.__KrikoSunsetSky?.mountSunsetSky
+      ? window.__KrikoSunsetSky.mountSunsetSky(skyCanvas, {
+          getTheme: currentTheme,
+          getMotion: currentMotion,
+          reducedMotion: reduceMotion,
+        })
+      : null;
     paintTheme();
     readTheme();
     readMotion();
@@ -2342,6 +2383,7 @@
 
   function unmount() {
     tourEl = null;
+    if (sunsetSky) { sunsetSky.destroy(); sunsetSky = null; }
     if (!hostEl) return;
     stopLive();
     stopPolls();
@@ -2504,6 +2546,7 @@
     // stage sentence changes while a run is in flight, and nothing else in
     // the panel moves on its own.
     return `
+      <canvas class="lite-sunset-sky" aria-hidden="true"></canvas>
       <header class="lite-header" title="Drag to move">
         <div class="lite-titlebox">
           ${wordmark}
@@ -2707,7 +2750,7 @@
           <ul class="lite-cmp-list">${items.map(renderCompareRow).join("")}</ul>
           <div class="lite-cmp-foot">
             <span class="lite-cmp-limit">${items.length} of ${max || items.length}</span>
-            <button type="button" class="lite-cmp-open">Open side by side</button>
+            <button type="button" class="lite-cmp-open"${state.compare?.local ? " hidden" : ""}>Open side by side</button>
           </div>
           <div class="lite-decide-slot"></div>
         </div>
@@ -2735,7 +2778,11 @@
         renderCompare();
         return;
       }
-      state.compare = { items: Array.isArray(reply.items) ? reply.items : [], max: reply.max || 0 };
+      state.compare = {
+        items: Array.isArray(reply.items) ? reply.items : [],
+        max: reply.max || 0,
+        local: Boolean(reply.local),
+      };
       state.compareError = "";
       renderCompare();
     });
@@ -2774,6 +2821,7 @@
       // agent researches under, where the page title is the seller's
       name: lm.identity_line || lm.title || state.unknownProduct || document.title,
       lookup_id: (state.result && state.result.lookup_id) || "",
+      severities: (state.result?.claims || []).map((c) => c.severity),
     } }, (response) => {
       if (state.queue.url !== url) return;
       if (chrome.runtime.lastError || !response || !response.ok) {
@@ -3680,10 +3728,7 @@
         </span>
         <span class="lite-search-identity">${identity}</span>
       `;
-      item.addEventListener("click", () => openInApp(
-        `subject/${encodeURIComponent(row.subject_id)}`,
-        appUrlFor(`subject/${encodeURIComponent(row.subject_id)}`),
-      ));
+      item.addEventListener("click", () => openSubjectRow(row));
       box.appendChild(item);
       const research = document.createElement("button");
       research.type = "button";
@@ -3827,8 +3872,7 @@
         button.type = "button";
         button.className = "lite-verdict-btn";
         button.textContent = one.label || one.subject_id;
-        const route = `subject/${encodeURIComponent(one.subject_id)}`;
-        button.addEventListener("click", () => openInApp(route, appUrlFor(route)));
+        button.addEventListener("click", () => openSubjectRow(one));
         list.appendChild(button);
       }
       card.appendChild(list);
@@ -4046,10 +4090,8 @@
       return researchSubject(subject || (step?.subject_id ? step : null));
     }
     if (action === "install") {
-      // No pack here covers this kind of product at all, which is not
-      // something the panel can fix — installing or writing one is the app's
-      // job, and raising it is the whole step.
-      return openInApp("packs", appUrlFor("packs"));
+      return openInApp("packs", appUrlFor("packs"), () =>
+        chrome.runtime.sendMessage({ type: "OPEN_OPTIONS", payload: { step: "catalogs" } }, () => {}));
     }
     // Everything else lands on search, and that is not a fallback: a page the
     // packs could not place is exactly when a reader wants to type the name

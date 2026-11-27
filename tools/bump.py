@@ -38,26 +38,10 @@ ROOT = Path(__file__).resolve().parents[1]
 #: sentence about what happened in 0.8.0.
 PLACES = (
     (Path("pyproject.toml"), re.compile(r'^(version = ")([^"]+)(")', re.M)),
-    (Path("kriko-ui/src-tauri/Cargo.toml"), re.compile(r'^(version = ")([^"]+)(")', re.M)),
-    # The window's own package file. `tauri.conf.json` carries no version of its
-    # own: Tauri reads the crate's.
-    (Path("kriko-ui/package.json"), re.compile(r'^(  "version": ")([^"]+)(")', re.M)),
-    # The lock, and it is not bookkeeping. `package.ps1` and `desktop.yml` run
-    # `cargo metadata --locked`, so a lock that has fallen behind Cargo.toml is
-    # a red build rather than a silent rewrite, which means a stale entry here
-    # does not disagree quietly, it *stops the build*.
-    #
-    # Anchored on the crate's own entry: a lock is thousands of lines of
-    # dependency versions and every one of them must be left alone.
-    (Path("kriko-ui/src-tauri/Cargo.lock"),
-     re.compile(r'(name = "kriko"\r?\nversion = ")([^"]+)(")')),
 )
 
 SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 README_VERSION = re.compile(r"(badge/version-)(\d+\.\d+\.\d+)(-)")
-README_DOWNLOAD = re.compile(
-    r"(kriko-)(\d+\.\d+\.\d+)"
-    r"(-(?:x86_64-setup\.exe|win64-portable\.zip|macos-(?:arm64|x86_64)(?:-portable\.zip|\.dmg)))")
 
 # The website's download button is not here any more: the site is its own
 # repository (kriko-website). kriko.cc hands the reader the installer file itself,
@@ -106,10 +90,6 @@ def show(strict: bool = False) -> int:
         print("README.md has no version badge")
         return 1
     found[Path("README.md")] = readme.group(2)
-    downloads = README_DOWNLOAD.findall((ROOT / "README.md").read_text(encoding="utf-8"))
-    if not downloads or any(version != readme.group(2) for _, version, _ in downloads):
-        print("README.md download filenames disagree with its version badge")
-        return 1
     width = max(len(str(p)) for p in found)
     for path, version in found.items():
         print(f"{str(path):<{width}}  {version}")
@@ -163,7 +143,6 @@ def bump(version: str, reset: bool = False) -> int:
     readme, count = README_VERSION.subn(rf"\g<1>{version}\g<3>", readme)
     if count != 1:
         raise SystemExit("README.md must have exactly one version badge")
-    readme = README_DOWNLOAD.sub(rf"\g<1>{version}\g<3>", readme)
     for path, pattern in PLACES:
         full = ROOT / path
         text = full.read_text(encoding="utf-8")

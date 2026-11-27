@@ -64,17 +64,3 @@ def test_the_machine_answer_carries_the_plan_and_the_driver(monkeypatch):
     answer = machine.inspect()
     assert answer["cuda"] == {"driver": "13.0"}
     assert answer["vllm"]["build"] == "cu130"
-
-
-def test_the_window_shows_the_steps_and_never_runs_them():
-    from pathlib import Path
-
-    ui = Path(__file__).resolve().parents[3] / "kriko-ui" / "src"
-    card = (ui / "ui" / "panels" / "Local.tsx").read_text(encoding="utf-8")
-    start = card.index("function VllmRow")
-    body = card[start : card.index("/** Type a model name", start)]
-    assert "navigator.clipboard" in body
-    assert "post(" not in body and "fetch(" not in body
-    hook = (ui / "engine" / "local.ts").read_text(encoding="utf-8")
-    assert "/api/machine?fresh=true" in hook
-    assert "vllm/install" not in hook

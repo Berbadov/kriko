@@ -270,11 +270,21 @@ test("the worker reads the app's setting and calls anything unknown 'all'", asyn
   }
 });
 
-test("with the app closed the worker answers all, and says it could not ask", async () => {
+test("with no app running the worker persists doubt sensitivity locally", async () => {
   const h = loadBackground({ offline: true });
-  const reply = await send(h, { type: "INFO_SENSITIVITY" });
-  assert.equal(reply.ok, false);
-  assert.equal(reply.sensitivity, "all");
+  const initial = await send(h, { type: "INFO_SENSITIVITY" });
+  assert.equal(initial.ok, true);
+  assert.equal(initial.local, true);
+  assert.equal(initial.sensitivity, "all");
+
+  const saved = await send(h, { type: "SET_INFO_SENSITIVITY", payload: { sensitivity: "hide_thin" } });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.local, true);
+  assert.equal(saved.sensitivity, "hide_thin");
+
+  const reloaded = await send(h, { type: "INFO_SENSITIVITY" });
+  assert.equal(reloaded.ok, true);
+  assert.equal(reloaded.sensitivity, "hide_thin");
 });
 
 test("the worker writes the setting to the app's own settings route, and refuses a value it does not know", async () => {

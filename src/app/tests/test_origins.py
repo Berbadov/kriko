@@ -52,12 +52,11 @@ def test_a_page_on_the_open_web_is_refused(client):
     assert "evil.example" in got.json()["detail"]
 
 
-def test_a_page_cannot_raise_the_window(client):
-    """Concretely: a page cannot make the shell raise the window. The POST that
-    prints the focus line is the one state-changing door the extension uses."""
+def test_a_page_cannot_trigger_analysis(client):
+    """A foreign page cannot invoke state-changing API endpoints."""
     refused = client.post(
-        "/api/focus",
-        json={"route": "knowledge"},
+        "/api/analyze",
+        json={"url": "https://shop.example/p/1"},
         headers={"Origin": "https://evil.example"},
     )
     assert refused.status_code == 403

@@ -93,6 +93,7 @@ void load();
 const sitesList = document.getElementById("sites");
 const sitesStatus = document.getElementById("sites-status");
 const grantButton = document.getElementById("grant");
+const grantAllButton = document.getElementById("grant-all");
 const recheckButton = document.getElementById("recheck");
 
 const SITE_WORD = {
@@ -208,6 +209,42 @@ grantButton.addEventListener("click", () => {
 
 recheckButton.addEventListener("click", () => { void loadSites(true); });
 
+function syncGrantAllButton() {
+  if (!grantAllButton) return;
+  if (!chrome.permissions || !chrome.permissions.contains) {
+    grantAllButton.hidden = true;
+    return;
+  }
+  try {
+    chrome.permissions.contains({ origins: ["https://*/*"] }, (has) => {
+      void chrome.runtime.lastError;
+      grantAllButton.hidden = Boolean(has);
+    });
+  } catch (_) {
+    grantAllButton.hidden = true;
+  }
+}
+
+if (grantAllButton) {
+  syncGrantAllButton();
+  grantAllButton.addEventListener("click", () => {
+    if (!chrome.permissions || !chrome.permissions.request) return;
+    chrome.permissions.request({ origins: ["https://*/*"] }, (granted) => {
+      if (chrome.runtime.lastError) {
+        saySites(chrome.runtime.lastError.message, "error");
+        return;
+      }
+      syncGrantAllButton();
+      if (!granted) {
+        saySites("Permission refused.", "warn");
+        return;
+      }
+      saySites("Ready to read all product pages.", "ok");
+      void loadSites(true);
+    });
+  });
+}
+
 async function setMuted(site, muted) {
   saySites(muted ? `Stopping ${site}…` : `Reading ${site} again…`);
   const reply = await ask({ type: "KRIKO_SET_MUTED", payload: { site, muted } });
@@ -300,10 +337,9 @@ const compatEl = document.getElementById("compat");
 
 function renderCompat(compat) {
   if (!compat) {
-    // Never having reached the app is not a version problem, and saying
-    // "up to date" would be a claim we have no evidence for.
+    // Running standalone is valid without a local engine server.
     compatEl.textContent =
-      `Extension ${chrome.runtime.getManifest().version}. App not reached.`;
+      `Extension ${chrome.runtime.getManifest().version}. Running standalone.`;
     delete compatEl.dataset.state;
     return;
   }
@@ -344,6 +380,11 @@ void loadCompat();
 
 const THEME_KEY = "kriko.theme";
 const themeButton = document.getElementById("theme");
+let optionsSky = null;
+
+function repaintOptionsSky() {
+  if (optionsSky) optionsSky.repaint();
+}
 
 const SUN_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="M4.9 4.9 6.3 6.3" /><path d="M17.7 17.7l1.4 1.4" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="M4.9 19.1 6.3 17.7" /><path d="M17.7 6.3l1.4-1.4" /></svg>';
 const MOON_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" /></svg>';
@@ -355,6 +396,7 @@ function prefersLight() {
 
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
+  repaintOptionsSky();
   const light = theme === "light";
   // The icon is the way out of the theme the page is in, so it names the
   // action rather than the state.
@@ -400,6 +442,7 @@ const motionGroup = document.getElementById("motion");
 function applyMotion(profile) {
   const chosen = MOTION_PROFILES.includes(profile) ? profile : "standard";
   document.documentElement.dataset.motion = chosen;
+  repaintOptionsSky();
   if (!motionGroup) return;
   for (const button of motionGroup.querySelectorAll(".motion-btn")) {
     button.setAttribute("aria-pressed", button.dataset.motion === chosen ? "true" : "false");
@@ -447,6 +490,15 @@ function reducedMotion() {
   return Boolean(window.matchMedia
     && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
+
+optionsSky = window.__KrikoSunsetSky?.mountSunsetSky
+  ? window.__KrikoSunsetSky.mountSunsetSky(document.getElementById("sunset-sky"), {
+      getTheme: () => (document.documentElement.dataset.theme === "light" ? "light" : "dark"),
+      getMotion: () => document.documentElement.dataset.motion || "standard",
+      reducedMotion,
+      wide: true,
+    })
+  : null;
 
 document.addEventListener("pointerdown", (event) => {
   if (reducedMotion() || typeof event.clientX !== "number") return;
@@ -536,6 +588,7 @@ function showStepNamed(step) {
   // the one thing to fill. Either may be absent (nothing pending), and then
   // the ring alone says where to look.
   const target = step === "sites" && !grantButton.hidden ? grantButton
+    : step === "catalogs" ? (document.getElementById("offline-refresh") || null)
     : step === "address" ? input : null;
   if (target) target.focus({ preventScroll: true });
 }
@@ -638,6 +691,8 @@ const GLASS_KEY = "kriko.glass";
   const enabled = document.getElementById("offline-enabled");
   const list = document.getElementById("offline-packs");
   const refresh = document.getElementById("offline-refresh");
+  const importBtn = document.getElementById("offline-import");
+  const fileInput = document.getElementById("offline-file");
   const status = document.getElementById("offline-status");
   const quota = document.getElementById("offline-quota");
   if (!enabled || !list || !refresh || !status) return;
@@ -664,7 +719,7 @@ const GLASS_KEY = "kriko.glass";
     for (const pack of packs) {
       const row = document.createElement("li");
       const name = document.createElement("span");
-      name.textContent = `${pack.name || pack.pack_id} · ${pack.version || ""}`;
+      name.textContent = `${pack.name || pack.pack_id} \u00b7 ${pack.version || ""}`;
       const size = document.createElement("span");
       size.className = "status";
       size.textContent = bytes(pack.size);
@@ -691,6 +746,7 @@ const GLASS_KEY = "kriko.glass";
         say(reply.error || "The offline catalog is not available here.", "warn");
         enabled.disabled = true;
         refresh.disabled = true;
+        if (importBtn) importBtn.disabled = true;
         return;
       }
       enabled.checked = reply.enabled !== false;
@@ -712,7 +768,11 @@ const GLASS_KEY = "kriko.glass";
   // gesture, and the gesture has to be this click: a message to the worker
   // arrives after it is gone.
   const askForRelease = () => new Promise((resolve) => {
-    const origins = ["https://github.com/*", "https://objects.githubusercontent.com/*"];
+    const origins = [
+      "https://github.com/*",
+      "https://objects.githubusercontent.com/*",
+      "https://release-assets.githubusercontent.com/*",
+    ];
     if (!chrome.permissions || !chrome.permissions.request) { resolve(true); return; }
     try {
       const answer = chrome.permissions.request({ origins }, (granted) => resolve(Boolean(granted)));
@@ -726,7 +786,7 @@ const GLASS_KEY = "kriko.glass";
 
   refresh.addEventListener("click", () => {
     refresh.disabled = true;
-    say("Reading the release index…");
+    say("Reading the release index\u2026");
     askForRelease().then((granted) => {
       if (!granted) {
         refresh.disabled = false;
@@ -743,6 +803,33 @@ const GLASS_KEY = "kriko.glass";
       load();
     });
   });
+
+  if (importBtn && fileInput) {
+    importBtn.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = "";
+      if (!file) return;
+      importBtn.disabled = true;
+      say(`Importing ${file.name}\u2026`);
+      file.arrayBuffer()
+        .then((buf) => ask({
+          type: "OFFLINE_IMPORT",
+          payload: { filename: file.name, bytes: Array.from(new Uint8Array(buf)) },
+        }))
+        .then((reply) => {
+          importBtn.disabled = false;
+          if (!reply.ok) { say(reply.error || "Could not import catalog.", "error"); return; }
+          render(reply.packs);
+          say(`Imported ${reply.pack?.name || reply.pack?.pack_id || file.name}.`, "ok");
+          load();
+        })
+        .catch((error) => {
+          importBtn.disabled = false;
+          say(error?.message || "Could not read file.", "error");
+        });
+    });
+  }
 
   load();
 })();

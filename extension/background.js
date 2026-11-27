@@ -376,8 +376,8 @@ if (extensionApi.commands && extensionApi.commands.onCommand) {
   });
 }
 
-// Right-click a product link or selected product name/URL. This reads only
-// installed catalogs and saved checks, never fetching an untrusted page.
+// Right-click a product link or selected product name/URL. Uses installed
+// offline catalogs when no local server is running.
 if (extensionApi.contextMenus) {
   extensionApi.runtime.onInstalled.addListener(async () => {
     await extensionApi.contextMenus.removeAll();
@@ -388,15 +388,37 @@ if (extensionApi.contextMenus) {
     const selected = String(info.selectionText || "").trim();
     const url = info.linkUrl || (/^https?:\/\//i.test(selected) ? selected : "");
     try {
-      const reply = await _postApp("/api/products/scan", { items: [{
-        url: String(url).slice(0, 2000), name: url ? "" : selected.slice(0, 400),
-      }] });
-      const result = reply.items?.[0];
+      let result = null;
+      try {
+        const reply = await _postApp("/api/products/scan", { items: [{
+          url: String(url).slice(0, 2000), name: url ? "" : selected.slice(0, 400),
+        }] });
+        result = reply.items?.[0] || null;
+      } catch (err) {
+        if (!hasOffline() || (err.code !== "APP_NOT_RUNNING" && err.code !== "APP_NOT_RESPONDING")) {
+          throw err;
+        }
+        const query = selected || url;
+        if (typeof KrikoOffline.search === "function") {
+          const hits = await KrikoOffline.search(extensionApi, query, 1);
+          if (hits && hits.length && typeof KrikoOffline.subjectView === "function") {
+            const view = await KrikoOffline.subjectView(extensionApi, hits[0].pack_id, hits[0].subject_id);
+            if (view) {
+              const high = (view.claims || []).some((c) => c.severity === "high");
+              result = {
+                name: hits[0].label,
+                level: high ? "high" : (view.claims || []).length ? "medium" : "low",
+                claims: view.claims || [],
+              };
+            }
+          }
+        }
+      }
       const summary = result ? `${result.name || "Product"}: ${result.level} risk. `
         + ((result.claims || []).length
           ? result.claims.slice(0, 3).map((one) => one.title).join(", ")
           : "No sourced findings.")
-        : "No answer from Kriko.";
+        : "Nothing matched in installed catalogs.";
       await notify(tab, summary);
     } catch (error) {
       await notify(tab, `Could not scan: ${error.message}`);
@@ -615,6 +637,18 @@ async function _fetchApp(url, init) {
 // Chrome suspends this worker while it is idle. The toolbar icon is browser
 // state, not worker memory, so refresh it on browser startup and a short alarm.
 // A separate icon leaves the per-tab risk count and question/error badges alone.
+async function _offlineCatalogIndex() {
+  if (!hasOffline() || typeof KrikoOffline.index !== "function") return [];
+  try {
+    if (typeof KrikoOffline.isEnabled === "function" && !(await KrikoOffline.isEnabled(extensionApi))) {
+      return [];
+    }
+    return await KrikoOffline.index(extensionApi);
+  } catch (_) {
+    return [];
+  }
+}
+
 let connectionProbe = null;
 async function refreshConnectionIcon() {
   if (connectionProbe) return connectionProbe;
@@ -629,13 +663,18 @@ async function refreshConnectionIcon() {
         version = String(health?.version || "");
       }
     } catch (_) {
-      // No listener is the ordinary state before Kriko starts.
+      // No local server is the ordinary state in standalone extension mode.
     }
-    await extensionApi.action.setIcon({ path: connected ? ACTION_ICONS.online : ACTION_ICONS.offline });
-    await extensionApi.action.setTitle({ title: connected
+    const offlineRows = await _offlineCatalogIndex();
+    const ready = connected || offlineRows.length > 0;
+    await extensionApi.action.setIcon({ path: ready ? ACTION_ICONS.online : ACTION_ICONS.offline });
+    const title = connected
       ? `Kriko ${version}: connected`
-      : "Kriko: not running" });
-    return connected;
+      : offlineRows.length
+        ? `Kriko: ${offlineRows.length} catalog${offlineRows.length === 1 ? "" : "s"} ready`
+        : "Kriko: add catalogs in Settings";
+    await extensionApi.action.setTitle({ title });
+    return ready;
   })();
   try {
     return await connectionProbe;
@@ -852,6 +891,7 @@ const SITE_SCRIPTS = [
   "hover_lite/claim_card.js",
   "hover_lite/buyer_card.js",
   "hover_lite/run_progress.js",
+  "hover_lite/sunset_sky.js",
   "hover_lite/hover_lite.js",
 ];
 
@@ -1238,10 +1278,11 @@ const OPTIONS_OPENING_REASONS = new Set(["install", "startup", "alarm"]);
 // Pure. `record` is the site sync's status, `memory` what was remembered (or
 // null on a first run), `reason` what woke the worker. Answers which step, if
 // any, deserves the reader's attention now, and the memory to keep.
-function planOptionsOpen(record, memory, reason) {
+function planOptionsOpen(record, memory, reason, { hasCatalogs = false } = {}) {
   const known = Boolean(memory && typeof memory === "object");
   const kept = {
     appSeen: known && Boolean(memory.appSeen),
+    catalogs: known && Boolean(memory.catalogs),
     address: known && Boolean(memory.address),
     sites: known && Array.isArray(memory.sites) ? [...memory.sites] : [],
   };
@@ -1251,9 +1292,12 @@ function planOptionsOpen(record, memory, reason) {
   const mayOpen = OPTIONS_OPENING_REASONS.has(reason) && !learning;
 
   if (!record || !record.reached) {
-    if (learning) kept.address = true;
-    const step = mayOpen && !kept.appSeen && !kept.address ? "address" : null;
-    return { step, patterns: [], memory: step ? { ...kept, address: true } : kept };
+    if (learning) kept.catalogs = true;
+    // Extension-first: a fresh install without catalogs opens directly onto the
+    // Catalogs section instead of nagging for a local server address.
+    const needsCatalogs = !hasCatalogs && !kept.appSeen && !kept.catalogs && !kept.address;
+    const step = mayOpen && needsCatalogs ? "catalogs" : null;
+    return { step, patterns: [], memory: step ? { ...kept, catalogs: true } : kept };
   }
 
   const pending = (record.sites || [])
@@ -1292,13 +1336,14 @@ async function guideToOptions(record, reason) {
   } catch (_) {
     return null;     // no way to remember means no way to promise "once"
   }
-  const plan = planOptionsOpen(record, memory, reason);
+  const hasCatalogs = (await _offlineCatalogIndex()).length > 0;
+  const plan = planOptionsOpen(record, memory, reason, { hasCatalogs });
   // The session cap: a step skipped for it is not marked as shown, so it
   // still gets its one turn in a later session.
   const capped = Boolean(plan.step) && await _sessionOptionsOpened();
   const opening = capped ? null : plan.step;
   const next = capped
-    ? planOptionsOpen(record, memory || {}, "permission").memory
+    ? planOptionsOpen(record, memory || {}, "permission", { hasCatalogs }).memory
     : plan.memory;
   try {
     await extensionApi.storage.local.set({ [OPTIONS_MEMORY_KEY]: next });
@@ -1582,7 +1627,7 @@ function _stableHash(value) {
 // pack update ships new claims for the same listing, and a signature built
 // from the scrape alone can't see that anything changed, so the 6-hour local
 // cache kept serving the pre-update answer regardless.
-function _scrapeSignature(scrape, adapters) {
+function _scrapeSignature(scrape, adapters, offlineRows = []) {
   return _stableHash({
     // Invalidate answers cached before sold-product/host scope was enforced.
     productScope: 1,
@@ -1592,6 +1637,9 @@ function _scrapeSignature(scrape, adapters) {
     title: scrape?.title || "",
     fields: scrape?.fields || {},
     packs: (adapters || []).map((a) => `${a.pack_id}@${a.version || ""}`).sort(),
+    offlinePacks: (offlineRows || [])
+      .map((r) => `${r.pack_id}@${r.version || ""}:${r.sha256 || ""}`)
+      .sort(),
   });
 }
 
@@ -2100,30 +2148,29 @@ async function _runAnalysisForTab(tabId, url, storageKey, { fresh = false, auto 
     scrape = reply.payload;
     _rememberScrape(tabId, scrape);
     await _keepPageFacts(url, scrape);
+    const offlineRows = await _offlineCatalogIndex();
+    const offlineReady = hasOffline() && (offlineRows.length > 0 || typeof KrikoOffline.index !== "function");
     if (!adapter) {
       const product = scrape.product || {};
-      // A page load on a site nobody reads is quiet unless the page itself
-      // says it is a product; the reader pressing the button is asking, so
-      // a named page is worth asking about.
-      if (!product.name || (auto && !product.typed)) throw unreadable();
+      const hasContent = Boolean(
+        product.name || scrape.title || Object.keys(scrape.fields || {}).length,
+      );
+      if (offlineReady) {
+        if (!hasContent || (auto && !product.typed && !Object.keys(scrape.fields || {}).length && !product.name)) {
+          throw unreadable();
+        }
+      } else if (!product.name || (auto && !product.typed)) {
+        throw unreadable();
+      }
     }
     // The page is a product: remember its price and judge the listing, beside
     // the analysis and not behind it.
     void _noteBuyer(url, scrape, tabId);
     if (auto) void nudgeDue(tabId);
 
-    const signature = _scrapeSignature(scrape, adapters);
-    // extension-3 (B145 audit): "Refresh analysis" re-asked nothing — every
-    // press with the same scrape and packs served the 6-hour cache entry, so
-    // there was no way to re-ask the engine short of waiting it out. `fresh`
-    // is the one bit that says "no, actually ask", and it skips only the
-    // cache read; the write below still happens, so the new answer becomes
-    // the cache for the *next*, non-fresh, request.
+    const signature = _scrapeSignature(scrape, adapters, offlineRows);
     const cachedEntry = fresh ? null : await _readCachedAnalysis(url, signature);
     if (cachedEntry) {
-      // Worth saying. An answer that arrives in 30 ms looks like nothing
-      // happened, and a reader who pressed Refresh wants to know whether
-      // they got a fresh answer or the one they already had.
       await _stage(url, "cached", "");
       await extensionApi.storage.session.set({ [storageKey]: cachedEntry });
       await _updateBadgeForResult(cachedEntry.result, tabId);
@@ -2135,27 +2182,34 @@ async function _runAnalysisForTab(tabId, url, storageKey, { fresh = false, auto 
     try {
       raw = await requestAnalysis(scrape, timings);
     } catch (error) {
-      // The app is not running. The catalogs in this browser are the answer
-      // then, if the reader turned them on and one is stored; otherwise the
-      // engine's error is the truest thing we have.
       const fallback = hasOffline() && error.code === "APP_UNREACHABLE"
         ? await KrikoOffline.lookup(extensionApi, scrape).catch(() => null)
         : null;
-      // The adapter list already told us the app was down. Saying that is
-      // truer than the analyze failure's generic "unreachable", and it keeps
-      // the code the panel keys its start-the-app hint on.
-      if (!fallback) throw appDown || error;
+      if (!fallback) {
+        if (auto && appDown && !(scrape.product && scrape.product.typed)) {
+          throw noAdapter();
+        }
+        throw appDown || error;
+      }
       await _stage(url, "offline", "");
       raw = fallback;
     }
     if (raw && raw.readable === false) {
       if (raw.reason === "unknown_product") {
+        // On automatic background page-loads in standalone mode, stay quiet on
+        // ordinary pages that carry no explicit typed product markup.
+        if (auto && raw.offline !== true && appDown && !(scrape.product && scrape.product.typed)) {
+          throw noAdapter();
+        }
+        if (auto && appDown && !(scrape.product && scrape.product.typed) && !(scrape.product && scrape.product.name)) {
+          throw noAdapter();
+        }
         const unknown = new Error("Unknown product.");
         unknown.code = "UNKNOWN_PRODUCT";
-        unknown.productName = (raw.product && raw.product.name) || "";
+        unknown.productName = (raw.product && raw.product.name) || scrape.product?.name || scrape.title || "";
         // A product the packs do not hold, on a site nothing reads: learning
         // the site is what lets the next page of it be read at all.
-        unknown.learnable = !adapter && !hostHasAnyAdapter(url, adapters);
+        unknown.learnable = !appDown && !adapter && !hostHasAnyAdapter(url, adapters);
         throw unknown;
       }
       if (!adapter) throw noAdapter();
@@ -2631,6 +2685,50 @@ async function _compareList() {
   return { items, max: queue.max };
 }
 
+const LOCAL_COMPARE_KEY = "krikoLocalCompare";
+const LOCAL_COMPARE_MAX = 8;
+
+async function _localCompareItems() {
+  try {
+    const stored = await extensionApi.storage.local.get([LOCAL_COMPARE_KEY]);
+    return Array.isArray(stored[LOCAL_COMPARE_KEY]) ? stored[LOCAL_COMPARE_KEY] : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+async function _localCompareList() {
+  const items = await _localCompareItems();
+  return { items, max: LOCAL_COMPARE_MAX, local: true };
+}
+
+async function _localQueueAdd({ url, name, severities }) {
+  const items = await _localCompareItems();
+  const existing = items.find((one) => one.url === url);
+  if (existing) return { added: false, item: existing };
+  if (items.length >= LOCAL_COMPARE_MAX) {
+    const full = new Error("Compare is full.");
+    full.status = 409;
+    throw full;
+  }
+  const item = {
+    queue_id: `local:${await _digest(url)}`,
+    url,
+    name: name || url,
+    state: "done",
+    severities: Array.isArray(severities) ? severities : null,
+  };
+  await extensionApi.storage.local.set({ [LOCAL_COMPARE_KEY]: [...items, item] });
+  return { added: true, item };
+}
+
+async function _localCompareRemove(queueId) {
+  const items = await _localCompareItems();
+  const next = items.filter((one) => one.queue_id !== queueId);
+  await extensionApi.storage.local.set({ [LOCAL_COMPARE_KEY]: next });
+  return { removed: queueId };
+}
+
 // The last checkout look for a page, for the panel opened after the banner was dismissed.
 async function _getGuard(url) {
   const got = await extensionApi.storage.session.get(GUARD_KEY_PREFIX + url);
@@ -2662,40 +2760,31 @@ async function _getGuard(url) {
  * interface, so a tab would only show the reader a page that is not there.
  */
 async function openInApp(route, fallbackUrl) {
-  let delivery = "no_shell";
-  try {
-    const body = await _postApp("/api/focus", { route });
-    delivery = body?.delivery ?? (body?.raised ? "raised" : "no_shell");
-    if (delivery === "raised") return { ok: true, raised: true, delivery };
-  } catch (error) {
-    // A refusal is an answer: the app is running and objected. Only a
-    // *transport* failure means there is nothing to raise.
-    if (error.status) {
-      console.warn(`[kriko] route rejected: ${route}`);
-      throw error;
-    }
-    if (error.code === "APP_NOT_RESPONDING") return { ok: false, code: error.code, error: error.message };
-    delivery = "unreachable";
+  if (route === "packs") {
+    await extensionApi.storage.local.set({ krikoOptionsFocus: "catalogs" });
+    if (extensionApi.runtime.openOptionsPage) extensionApi.runtime.openOptionsPage();
+    return { ok: true, opened: true };
   }
-
-  // "unreachable" means the transport itself failed — there is no engine on
-  // the other end, so a fallback tab would only open onto a dead local port
-  // (ERR_CONNECTION_REFUSED) with nothing for the reader to do about it. For
-  // "no_shell" the engine answered but no window is connected, which is said
-  // as a named error: no browser tab, since the desktop app is the interface.
-  if (delivery === "unreachable") {
+  try {
+    await _getApp("/api/health");
+  } catch (error) {
+    if (error.code === "APP_NOT_RESPONDING") {
+      return { ok: false, code: error.code, error: error.message };
+    }
     return {
       ok: false,
       code: "APP_NOT_RUNNING",
-      error: "Kriko is not running. Start the app.",
+      error: "Kriko local API is not running.",
     };
   }
-
+  if (fallbackUrl && extensionApi.tabs?.create) {
+    await extensionApi.tabs.create({ url: fallbackUrl });
+    return { ok: true, opened: true };
+  }
   return {
     ok: false,
-    code: "DESKTOP_NOT_CONNECTED",
-    error: "Kriko window is not connected. Open the app.",
-    delivery,
+    code: "APP_NOT_RUNNING",
+    error: "No local page URL to open.",
   };
 }
 
@@ -2769,8 +2858,55 @@ extensionApi.runtime.onMessage.addListener((request, sender, sendResponse) => {
       return false;
     }
     KrikoOffline.refresh(extensionApi)
-      .then(async (results) => sendResponse({ ok: true, results }))
+      .then(async (results) => {
+        void refreshConnectionIcon();
+        sendResponse({ ok: true, results });
+      })
       .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+
+  if (request.type === "OFFLINE_IMPORT") {
+    if (!hasOffline() || typeof KrikoOffline.installBytes !== "function") {
+      sendResponse({ ok: false, error: "The offline catalog reader is not available in this browser." });
+      return false;
+    }
+    const bytes = request.payload?.bytes;
+    if (!bytes || !bytes.length) {
+      sendResponse({ ok: false, error: "Select a .kpack file." });
+      return false;
+    }
+    const name = String(request.payload?.filename || "").replace(/\.(kpack|sqlite)$/i, "");
+    KrikoOffline.installBytes(extensionApi, new Uint8Array(bytes), { name })
+      .then(async (pack) => {
+        const packs = await KrikoOffline.index(extensionApi);
+        void refreshConnectionIcon();
+        sendResponse({ ok: true, pack, packs });
+      })
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+
+  if (request.type === "VIEW_OFFLINE_SUBJECT") {
+    if (!hasOffline() || typeof KrikoOffline.subjectView !== "function") {
+      sendResponse({ ok: false, error: "The offline catalog reader is not available in this browser." });
+      return false;
+    }
+    const packId = String(request.payload?.pack_id || "");
+    const subjectId = String(request.payload?.subject_id || "");
+    if (!subjectId) {
+      sendResponse({ ok: false, error: "Missing subject_id." });
+      return false;
+    }
+    (async () => {
+      const raw = await KrikoOffline.subjectView(extensionApi, packId, subjectId);
+      if (!raw) {
+        sendResponse({ ok: false, error: "Product not found in installed catalogs." });
+        return;
+      }
+      const result = toViewModel(raw, await apiBase());
+      sendResponse({ ok: true, result });
+    })().catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
 
@@ -2784,6 +2920,7 @@ extensionApi.runtime.onMessage.addListener((request, sender, sendResponse) => {
       await KrikoOffline.removeCatalog(packId);
       const rows = (await KrikoOffline.index(extensionApi)).filter((row) => row.pack_id !== packId);
       await KrikoOffline.writeIndex(extensionApi, rows);
+      void refreshConnectionIcon();
       sendResponse({ ok: true, packs: rows });
     })().catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
@@ -2795,7 +2932,10 @@ extensionApi.runtime.onMessage.addListener((request, sender, sendResponse) => {
       return false;
     }
     extensionApi.storage.local.set({ [KrikoOffline.ENABLED_KEY]: Boolean(request.payload?.enabled) })
-      .then(() => sendResponse({ ok: true }))
+      .then(() => {
+        void refreshConnectionIcon();
+        sendResponse({ ok: true });
+      })
       .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true;
   }
@@ -3040,26 +3180,39 @@ extensionApi.runtime.onMessage.addListener((request, sender, sendResponse) => {
       sendResponse({ ok: false, error: "This page has no address." });
       return false;
     }
-    _postApp("/api/queue", {
-      url,
-      name: String(input.name || "").slice(0, 400),
-      lookup_id: String(input.lookup_id || "").slice(0, 64),
-    })
+    const name = String(input.name || "").slice(0, 400);
+    const lookup_id = String(input.lookup_id || "").slice(0, 64);
+    const severities = Array.isArray(input.severities) ? input.severities : null;
+    _postApp("/api/queue", { url, name, lookup_id })
       .then((reply) => sendResponse({ ok: true, ...reply }))
-      .catch((error) => sendResponse({
-        ok: false, status: error.status, code: error.code, error: error.message }));
+      .catch(async (error) => {
+        if (error.code !== "APP_NOT_RUNNING" && error.code !== "APP_NOT_RESPONDING") {
+          sendResponse({ ok: false, status: error.status, code: error.code, error: error.message });
+          return;
+        }
+        try {
+          const reply = await _localQueueAdd({ url, name, severities });
+          sendResponse({ ok: true, ...reply });
+        } catch (localErr) {
+          sendResponse({ ok: false, status: localErr.status, error: localErr.message });
+        }
+      });
     return true;
   }
 
-  // Compare, drawn inside the panel: the research queue is the shortlist, and
-  // each row carries the severity of every risk in the check stored for it, so
-  // the panel can set the products side by side without opening the app. Look
-  // only; the worker forwards what the app stored and counts nothing.
+  // Compare, drawn inside the panel: uses the local app when connected, or the
+  // browser-local shortlist (`krikoLocalCompare`) when running standalone.
   if (request.type === "COMPARE_LIST") {
     _compareList()
       .then((reply) => sendResponse({ ok: true, ...reply }))
-      .catch((error) => sendResponse({
-        ok: false, status: error.status, error: error.message }));
+      .catch(async (error) => {
+        if (error.code !== "APP_NOT_RUNNING" && error.code !== "APP_NOT_RESPONDING") {
+          sendResponse({ ok: false, status: error.status, error: error.message });
+          return;
+        }
+        const reply = await _localCompareList();
+        sendResponse({ ok: true, ...reply });
+      });
     return true;
   }
 
@@ -3069,10 +3222,22 @@ extensionApi.runtime.onMessage.addListener((request, sender, sendResponse) => {
       sendResponse({ ok: false, error: "Missing queue_id" });
       return false;
     }
+    if (queueId.startsWith("local:")) {
+      _localCompareRemove(queueId)
+        .then((reply) => sendResponse({ ok: true, ...reply }))
+        .catch((error) => sendResponse({ ok: false, error: error.message }));
+      return true;
+    }
     _deleteApp(`/api/queue/${encodeURIComponent(queueId)}`)
       .then((reply) => sendResponse({ ok: true, ...reply }))
-      .catch((error) => sendResponse({
-        ok: false, status: error.status, error: error.message }));
+      .catch(async (error) => {
+        if (error.code !== "APP_NOT_RUNNING" && error.code !== "APP_NOT_RESPONDING") {
+          sendResponse({ ok: false, status: error.status, error: error.message });
+          return;
+        }
+        const reply = await _localCompareRemove(queueId);
+        sendResponse({ ok: true, ...reply });
+      });
     return true;
   }
 
@@ -3181,8 +3346,19 @@ extensionApi.runtime.onMessage.addListener((request, sender, sendResponse) => {
     _getApp(path)
       .then((body) => sendResponse({
         ok: true, items: Array.isArray(body?.items) ? body.items : [] }))
-      .catch((error) => sendResponse({
-        ok: false, code: error.code, error: error.message }));
+      .catch(async (error) => {
+        if (request.type === "SEARCH"
+            && (error.code === "APP_NOT_RUNNING" || error.code === "APP_NOT_RESPONDING")
+            && hasOffline() && typeof KrikoOffline.search === "function") {
+          const offlineRows = await _offlineCatalogIndex();
+          if (offlineRows.length) {
+            const items = await KrikoOffline.search(extensionApi, query, SEARCH_LIMIT);
+            sendResponse({ ok: true, items, offline: true });
+            return;
+          }
+        }
+        sendResponse({ ok: false, code: error.code, error: error.message });
+      });
     return true; // async
   }
 
@@ -3237,16 +3413,28 @@ extensionApi.runtime.onMessage.addListener((request, sender, sendResponse) => {
         scrape = reply.payload;
         _rememberScrape(tabId, scrape);
       }
-      const response = await _fetchApp(`${await apiBase()}/api/diagnose/identity`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(_scrapeBody(scrape)),
-      });
-      if (!response.ok) {
-        const said = await response.text();
-        throw new Error(said || `The app answered ${response.status}.`);
+      try {
+        const response = await _fetchApp(`${await apiBase()}/api/diagnose/identity`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(_scrapeBody(scrape)),
+        });
+        if (!response.ok) {
+          const said = await response.text();
+          throw new Error(said || `The app answered ${response.status}.`);
+        }
+        return response.json();
+      } catch (error) {
+        if ((error.code === "APP_NOT_RUNNING" || error.code === "APP_NOT_RESPONDING")
+            && hasOffline() && typeof KrikoOffline.diagnose === "function") {
+          const offlineRows = await _offlineCatalogIndex();
+          if (offlineRows.length) {
+            const traced = await KrikoOffline.diagnose(extensionApi, scrape);
+            if (traced) return traced;
+          }
+        }
+        throw error;
       }
-      return response.json();
     };
     run()
       .then((diagnosis) => sendResponse({ ok: true, diagnosis }))
@@ -3470,11 +3658,24 @@ extensionApi.runtime.onMessage.addListener((request, sender, sendResponse) => {
    *
    * A value this does not know is `all`, on the way in and on the way out:
    * a setting that cannot be read must never hide evidence. */
+  const SENSITIVITY_KEY = "krikoInfoSensitivity";
+
   if (request.type === "INFO_SENSITIVITY") {
     _getApp("/api/settings")
-      .then((settings) => sendResponse({ ok: true, sensitivity: _sensitivityOf(settings) }))
-      .catch((error) => sendResponse({
-        ok: false, code: error.code, error: error.message, sensitivity: "all" }));
+      .then(async (settings) => {
+        const sensitivity = _sensitivityOf(settings);
+        try { await extensionApi.storage.local.set({ [SENSITIVITY_KEY]: sensitivity }); } catch (_) {}
+        sendResponse({ ok: true, sensitivity });
+      })
+      .catch(async () => {
+        try {
+          const stored = await extensionApi.storage.local.get([SENSITIVITY_KEY]);
+          const sensitivity = _sensitivityOf({ info_sensitivity: stored?.[SENSITIVITY_KEY] });
+          sendResponse({ ok: true, sensitivity, local: true });
+        } catch (_) {
+          sendResponse({ ok: true, sensitivity: "all", local: true });
+        }
+      });
     return true; // async
   }
 
@@ -3484,10 +3685,16 @@ extensionApi.runtime.onMessage.addListener((request, sender, sendResponse) => {
       sendResponse({ ok: false, error: "Not a valid setting." });
       return false;
     }
-    _postApp("/api/settings", { values: { info_sensitivity: wanted } })
-      .then((settings) => sendResponse({ ok: true, sensitivity: _sensitivityOf(settings) }))
-      .catch((error) => sendResponse({
-        ok: false, code: error.code, error: error.message }));
+    (async () => {
+      await extensionApi.storage.local.set({ [SENSITIVITY_KEY]: wanted });
+      try {
+        const settings = await _postApp("/api/settings", { values: { info_sensitivity: wanted } });
+        sendResponse({ ok: true, sensitivity: _sensitivityOf(settings) });
+      } catch (_) {
+        sendResponse({ ok: true, sensitivity: wanted, local: true });
+      }
+    })().catch((error) => sendResponse({
+      ok: false, code: error.code, error: error.message }));
     return true; // async
   }
 

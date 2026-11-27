@@ -665,10 +665,6 @@ def _client_calls() -> dict[str, list[Call]]:
     js = [p for p in (REPO / "extension").rglob("*.js")
           if not {"tests", "assets", "node_modules"} & set(p.parts)]
     clients["the browser extension"] = [c for p in sorted(js) for c in _js_calls("the browser extension", p)]
-    web = sorted(p for suffix in ("*.ts", "*.tsx") for p in (REPO / "kriko-ui" / "src").rglob(suffix))
-    clients["the desktop app"] = [c for p in web for c in _js_calls("the desktop app", p)]
-    shell = sorted((REPO / "kriko-ui" / "src-tauri" / "src").rglob("*.rs"))
-    clients["the desktop shell"] = [c for p in shell for c in _rust_calls("the desktop shell", p)]
     py = [p for p in (REPO / "src" / "app" / "tui").rglob("*.py")
           if "tests" not in p.parts and "__pycache__" not in p.parts]
     clients["the terminal interface"] = [c for p in sorted(py) for c in _python_calls("the terminal interface", p)]
@@ -812,28 +808,11 @@ def test_the_reader_finds_split_templates_format_strings_and_methods(tmp_path):
 
 
 def test_a_call_after_a_prose_apostrophe_is_still_found():
-    """Prose has apostrophes, and one must not swallow the call after it.
-
-    `Setup.tsx` says *"your browser's Extensions page"* above a real
-    `post('/api/extension/reveal', {})`. Reading that apostrophe as a string
-    opener hid the call, and the reverse warning then reported a route the
-    window really calls as one nobody calls — which is worse than a missed
-    warning, because it sends someone to delete a live route.
-    """
-    panel = REPO / "kriko-ui" / "src" / "ui" / "panels" / "Setup.tsx"
-    specimen = [one for one in panel.read_text(encoding="utf-8").splitlines()
-                if "browser's" in one or "/api/extension/reveal" in one]
-    assert len(specimen) == 2, (
-        "the specimen moved: find the line with an apostrophe in its prose and "
-        "the call after it, and point this test at those two lines"
-    )
-    excerpt = "\n".join(specimen) + "\n"
+    """Prose has apostrophes, and one must not swallow the call after it."""
+    excerpt = 'const s = "your browser\'s Settings"; _postApp("/api/extension/reveal", {});\n'
     toks = _lex_js(excerpt, 0, _newlines(excerpt))[0]
-    calls = {(c.method, c.path) for c in _calls_in_tokens("js", toks, "js", "Setup.tsx")}
+    calls = {(c.method, c.path) for c in _calls_in_tokens("js", toks, "js", "snippet.js")}
     assert calls == {("POST", "/api/extension/reveal")}
-
-    # And on the file as it really is, not only the two lines.
-    assert "/api/extension/reveal" in {call.path for call in _js_calls("the desktop app", panel)}
 
 
 def test_the_reader_reads_the_shells_route_strings():
@@ -889,24 +868,3 @@ def test_the_windows_own_helpers_are_read_with_their_verbs():
     # reader records its path with no verb, which is the honest reading of a
     # link the window offers — a route reachable by a link is not a dead route.
     assert (None, "/api/f") in calls
-
-    # The specimen is the app's own spend surface, where this was found.
-    runs = {(c.method, c.path)
-            for c in _js_calls("the desktop app", REPO / "kriko-ui" / "src" / "engine" / "research.ts")}
-    assert ("GET", "/api/research-runs") in runs
-    assert ("GET", "/api/usage") in runs
-    assert ("DELETE", "/api/research-runs/*") in runs
-
-
-def test_the_shell_is_a_client_and_a_rust_test_module_is_not():
-    """The shell's runtime surface is read; its unit tests are not clients.
-
-    `PATCH /api/queue/qa` is named only inside `#[cfg(test)] mod tests` in
-    `kriko-ui/src-tauri/src/lib.rs`, and this engine serves no `/api/queue/qa`
-    at all: a fixture path for a stub server is not a call the engine must
-    answer, the same way a `tests/` directory is not for the other clients.
-    """
-    shell = {call.path for call in _client_calls()["the desktop shell"]}
-    assert "/api/health" in shell
-    assert "/api/backups/export" in shell
-    assert "/api/queue/qa" not in shell

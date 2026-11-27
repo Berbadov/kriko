@@ -32,15 +32,10 @@ About a fifth of the effort goes on process; the rest is the product.
 6. **Versions and README notes move at release**, not per change
    (`kriko-ui/README.md`, the release section).
 
-## The gate — green on every push *(2026-10-11)*
+## The gate — green on every push *(extension-first)*
 
-There are no Actions minutes, so `ci.yml` is gone and `tools/gate.sh` is the
-only gate: version agreement, ruff, mypy, pytest, both JS suites, the wheel,
-and `cargo check` + `cargo test` for `kriko-ui/src-tauri/`, plus a
-`cargo check` for Windows (the `x86_64-pc-windows-gnu` target) off a Windows host,
-so the Windows-only code is compiled on every push. It was left red for weeks
-(43 failures, 15 type errors) because merges skipped it; 1.5.0 brought it back
-to green. So:
+`tools/gate.sh` and `.github/workflows/ci.yml` check version agreement, ruff,
+mypy, pytest, the wheel, and the extension JavaScript suite (`npm test`). So:
 
 1. **Run `tools/gate.sh` before every push and every merge.** A red gate on
    your branch is yours to fix before pushing. A red gate on `main` is the
@@ -48,26 +43,6 @@ to green. So:
 2. **A behaviour change updates its tests in the same commit.** A test that
    asserts retired behaviour is rewritten to assert the new intent, or deleted
    with the code it guarded. It is never left failing for someone else.
-3. **`desktop.yml` is the desktop release recipe.** It runs on `v*` tags and
-   when dispatched by hand, and on a pull request that changes the workflow
-   itself. Its `bundle` job builds the Windows x64 installer and portable ZIP; its
-   `bundle-macos` job builds the Apple Silicon (`arm64`) disk image by running
-   `kriko-ui/package-macos.sh` on a `macos-15` runner. Tauri and PyInstaller do
-   not cross-compile, so a macOS package is assembled on a Mac of its own
-   architecture; Intel is not built. The macOS job uploads a workflow artifact
-   and publishes no release asset yet, because `tools/release_readiness.py`
-   records a Windows platform only; a macOS row has to exist before the disk
-   image joins a release. Dispatch it on the reviewed source branch first,
-   verify and download the artifacts, then tag that exact source SHA and upload
-   those artifacts to a new draft release. Dispatching on a tag runs the native
-   builds again and creates a draft; use that path only when a second build is
-   intended. See `kriko-ui/README.md`. Do not trim the workflow.
-4. **Ship to the reader, not the branch.** A fix is not done until its package
-   has been built and observed on the target platform. Windows and each native
-   Mac architecture need their own packaging and smoke evidence.
-
-On Linux, `cargo test` needs `libxkbcommon-dev` and `libxkbcommon-x11-dev`;
-without them it fails at link time, not in a test.
 
 ## Task tracking
 
@@ -166,10 +141,10 @@ pipeline step a person walks.
 a fan, not a column. Import down only:
 
 ```
-kriko-ui/  desktop app (Tauri: a Rust shell and a React interface) — supervises the sidecar and draws every screen from the local API; no engine logic ever
-app/    interfaces — cli, local HTTP API, mcp server, operator TUI
-kriko/  engine — pack store, lookup, ranking, research interface; imports NONE of the others; no category
-packs/  per-category data, vocabulary, trust tiers, builder, coverage report (third-party-authored)
+extension/  browser extension (primary standalone UI + offline .kpack engine)
+app/        optional Python interfaces — cli, local HTTP API, mcp server, operator TUI
+kriko/      engine — pack store, lookup, ranking, research interface; imports NONE of the others; no category
+packs/      per-category data, vocabulary, trust tiers, builder, coverage report (third-party-authored)
 packs/<name>/pipeline/  evidence ledger + grounded extraction, per category
 app/pipeline/           ledger_run, remediate, panel, process; may import packs/<name>/pipeline/; nothing imports it
 ```

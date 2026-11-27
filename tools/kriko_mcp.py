@@ -37,7 +37,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-_PROBE = "import app.sidecar, mcp"
+_PROBE = "import app.cli, mcp"
 _VENV_PYTHONS = (".venv/bin/python", ".venv/Scripts/python.exe")
 
 
@@ -125,7 +125,7 @@ def find_engine(
 
     def interpreter(path: str, how: str, extra: dict[str, str]):
         if probe(path, src if extra else None):
-            return [path, "-m", "app.sidecar"], extra, how
+            return [path, "-m", "app.cli"], extra, how
         tried.append(f"{how}: {path} cannot import the engine")
         return None
 

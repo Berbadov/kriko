@@ -14,14 +14,12 @@ Dependencies point down. They never point up or across.
 
 | Package | Function |
 |---|---|
-| `kriko-ui/` | The desktop app (Tauri: a Rust shell and a React interface). The shell supervises the sidecar, and the interface draws every screen from the local API. It holds no engine logic. |
-| `kriko-harness/` | A small Rust program the app starts to find coding-agent CLIs and ask them short questions (`--help`, `models`) all at once. It knows no catalog and holds no state. Without it `src/app/providers/hostbin.py` falls back to Python. |
-| `src/app/` | The interfaces: the command line, the local HTTP API, the MCP server, and the operator console. |
+| `extension/` | The primary surface: reads listing pages, renders the floating panel over the dithered sunset sky, and runs offline `.kpack` lookup/search/compare standalone in the browser. |
+| `src/app/` | Optional Python interfaces: the command line (`kriko`), the local HTTP API, the MCP server, and the operator console. |
 | `src/app/pipeline/` | The drivers that run the evidence ledger of a category and repair its gaps. |
 | `src/kriko/` | The engine: the store, the lookup, the ranking, and the gates. It imports none of the others. |
 | `packs/` | One folder per category: the data, the vocabulary, the trust tiers, and the builder. |
 | `packs/<name>/pipeline/` | The evidence ledger and the grounded extraction of one category. |
-| `extension/` | It reads a listing page and draws the panel. |
 
 Three rules keep the layout true:
 
@@ -42,20 +40,18 @@ Three rules keep the layout true:
 | Build and install a catalog | `src/kriko/pack/build.py`, then `src/kriko/store/packstore.py` |
 | Evidence and quotations | `packs/<name>/pipeline/ledger/`, then `src/kriko/ledger/`, then `src/app/pipeline/ledger_run.py` |
 | A refusal | `src/app/mcp_server.py`, `src/kriko/gates.py`, and the vocabulary of the catalog |
-| The engine supervisor | `kriko-ui/src-tauri/src/engine.rs`, then `src/app/sidecar.py` |
+| Standalone offline catalog | `extension/offline/sqlite.js`, then `extension/offline/catalog.js` |
 | Which model should answer, and what it costs | [MODEL_BENCHMARK.md](MODEL_BENCHMARK.md), then `src/app/modelbench/` |
 
 Start with these files:
 
 | Package | Read first |
 |---|---|
-| `kriko-ui/` | `kriko-ui/README.md`, then `kriko-ui/src-tauri/src/engine.rs` |
-| `kriko-harness/` | `kriko-harness/src/main.rs`, then `src/app/providers/hostbin.py`, then `src/app/providers/cliprobe.py` (probe answers persisted beside the store, keyed by the CLI binary's mtime+size — an updated CLI is re-probed, an unchanged one never is) |
-| `src/app/` | `src/app/cli.py`, then `src/app/sidecar.py` |
+| `extension/` | `extension/background.js`, then `extension/offline/catalog.js`, then `extension/hover_lite/hover_lite.js` |
+| `src/app/` | `src/app/cli.py`, then `src/app/web/app.py` |
 | `src/app/pipeline/` | `src/app/pipeline/ledger_run.py` |
 | `src/kriko/` | `src/kriko/store/packstore.py` |
 | `packs/` | `packs/drill/` |
-| `extension/` | `extension/content.js` |
 
 ## Which command starts what?
 

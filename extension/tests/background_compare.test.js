@@ -42,11 +42,29 @@ test("a stored check that cannot be read leaves that row unchecked, not the list
   assert.equal(reply.items.length, 3);
 });
 
-test("with no app the shortlist is an error the panel can tell from an empty one", async () => {
+test("with no app the shortlist stays available locally in the extension", async () => {
   const h = loadBackground({ offline: true });
-  const reply = await send(h, { type: "COMPARE_LIST", payload: {} });
-  assert.equal(reply.ok, false);
-  assert.ok(reply.error);
+  const empty = await send(h, { type: "COMPARE_LIST", payload: {} });
+  assert.equal(empty.ok, true);
+  assert.equal(empty.local, true);
+  assert.deepEqual(Array.from(empty.items), []);
+
+  const added = await send(h, {
+    type: "QUEUE_ADD",
+    payload: { url: "https://a.example/kettle", name: "Kettle A", severities: ["high", "low"] },
+  });
+  assert.equal(added.ok, true);
+  assert.equal(added.added, true);
+
+  const list = await send(h, { type: "COMPARE_LIST", payload: {} });
+  assert.equal(list.ok, true);
+  assert.equal(list.items.length, 1);
+  assert.deepEqual(Array.from(list.items[0].severities), ["high", "low"]);
+
+  const removed = await send(h, { type: "COMPARE_REMOVE", payload: { queue_id: list.items[0].queue_id } });
+  assert.equal(removed.ok, true);
+  const after = await send(h, { type: "COMPARE_LIST", payload: {} });
+  assert.equal(after.items.length, 0);
 });
 
 test("a product is taken off the shortlist by its id, and a refusal is not a removal", async () => {

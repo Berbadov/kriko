@@ -49,11 +49,11 @@ test("a fresh install with nothing waiting opens nothing", async () => {
   assert.equal(h.state.optionsOpened, 0);
 });
 
-test("a fresh install before the app has ever run opens the address step", async () => {
+test("a fresh install without catalogs or a local engine opens the catalogs step", async () => {
   const h = loadBackground({ offline: true });
   await install(h);
   assert.equal(h.state.optionsOpened, 1);
-  assert.equal(focus(h), "address");
+  assert.equal(focus(h), "catalogs");
 });
 
 test("a closed page is not opened again by the next start or the next alarm", async () => {

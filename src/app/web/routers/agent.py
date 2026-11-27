@@ -63,7 +63,7 @@ def command_for(store_path: Path) -> dict:
         # command would die with `No module named 'fastapi'` on the reader's
         # machine. Only the frozen binary above is safe to canonicalise.
         "command": sys.executable,
-        "args": ["-m", "app.sidecar", "--mcp", *store],
+        "args": ["-m", "app.cli", "--mcp", *store],
         "env": {**agentconfig.platform_env(), "PYTHONPATH": str(src)},
         "frozen": False,
     }

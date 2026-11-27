@@ -39,7 +39,7 @@
     },
     "web_accessible_resources": [
         {
-            "resources": ["hover_lite/hover_lite.css", "assets/fonts/*.woff2", "assets/sky/*.png"],
+            "resources": ["hover_lite/hover_lite.css", "assets/fonts/*.woff2"],
             "matches": ["https://*/*"],
             "use_dynamic_url": true
         }

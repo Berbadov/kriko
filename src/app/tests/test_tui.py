@@ -495,7 +495,7 @@ def test_a_polling_failure_lands_in_the_status_bar_not_in_a_traceback():
 
 # ── against a real engine ───────────────────────────────────────────────
 
-def test_the_client_speaks_to_the_app_this_repo_actually_serves(tmp_path):
+def test_the_client_speaks_to_the_app_this_repo_actually_serves(tmp_path, monkeypatch):
     """The endpoints this TUI is built on are the ones the app serves.
 
     A fake engine proves the keystrokes; this proves the contract. Run over a
@@ -508,6 +508,8 @@ def test_the_client_speaks_to_the_app_this_repo_actually_serves(tmp_path):
 
     from app.web.app import create_app
     from app.web.settings import Settings
+
+    monkeypatch.setattr("app.web.app.KRIKO_HOME", tmp_path)
 
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
@@ -558,47 +560,7 @@ def test_an_explicit_url_that_does_not_answer_is_an_error_not_a_new_engine(monke
         client.connect("http://127.0.0.1:9", allow_start=True)
 
 
-# ── standalone: no Python, no webview, no checkout ──────────────────────
-
-def test_the_frozen_binary_runs_the_console_without_binding_a_port(monkeypatch):
-    """`kriko-sidecar.exe --tui` is the console, standalone.
-
-    `app/tui/` is already in the wheel and therefore already inside the frozen
-    binary the installer ships, so this flag costs one branch and no build
-    artifact — and it is the whole of what "standalone" means here: a machine
-    with no Python, no Node and no working WebView2 can still drive research,
-    watch a job and open a shell.
-
-    It must return *before* `reserve`: the console attaches to a running app if
-    there is one and otherwise starts an engine in-process, so a sidecar that
-    bound a port first would be a second engine nobody asked for.
-    """
-    from app import sidecar
-
-    called = {}
-
-    def fake_tui(**kwargs):
-        called.update(kwargs)
-        return 0
-
-    def never(*args, **kwargs):
-        raise AssertionError("--tui bound a port before handing over to the console")
-
-    monkeypatch.setattr("app.tui.main", fake_tui)
-    monkeypatch.setattr(sidecar, "reserve", never)
-    assert sidecar.main(["--tui"]) == 0
-    assert called == {"settings": None}
-
-
-def test_the_console_passes_an_explicit_store_through(monkeypatch, tmp_path):
-    from app import sidecar
-
-    seen = {}
-    monkeypatch.setattr("app.tui.main", lambda **kw: seen.update(kw) or 0)
-    monkeypatch.setattr(sidecar, "reserve", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
-    sidecar.main(["--tui", "--store", str(tmp_path / "other.sqlite")])
-    assert seen["settings"].store_path == tmp_path / "other.sqlite"
-
+# ── console logging isolation ──────────────────────────────────────────
 
 def test_the_console_stops_log_lines_reaching_the_screen():
     """The bug this would have shipped with.
@@ -668,36 +630,3 @@ def test_pad_never_slices_backwards():
     assert screen.pad("a title", 1) == "a"
     assert screen.pad("a title", 4) == "a t…"
     assert screen.pad("ab", 5) == "ab   "
-
-
-def test_the_console_mode_silences_logging_before_it_can_print(monkeypatch):
-    """The frozen binary's first line of output was a log line.
-
-    `app.tui.main` calls `silence_stderr()`, but from `app.sidecar` that is too
-    late: `logs.configure()` has already attached the handler *and* already
-    logged "logging to …". So the sidecar has to silence it before configuring,
-    and the order is what this holds.
-    """
-    from app import sidecar
-
-    order = []
-    monkeypatch.setattr("app.logs.silence_stderr", lambda: order.append("silence"))
-    monkeypatch.setattr("app.logs.configure", lambda *a, **k: order.append("configure"))
-    monkeypatch.setattr("app.tui.main", lambda **kw: 0)
-    monkeypatch.setattr(sidecar, "reserve", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
-    sidecar.main(["--tui"])
-    assert order == ["silence", "configure"]
-
-
-def test_the_key_banner_is_not_printed_over_the_console(monkeypatch, capsys):
-    """A bare `print` to stderr, which no logging handler can suppress. It
-    would land on the reader's terminal a moment before the console draws."""
-    from app import sidecar
-
-    monkeypatch.setattr("app.logs.silence_stderr", lambda: None)
-    monkeypatch.setattr("app.logs.configure", lambda *a, **k: None)
-    monkeypatch.setattr("app.keys.load", lambda: {"EXA_API_KEY": "x"})
-    monkeypatch.setattr("app.tui.main", lambda **kw: 0)
-    monkeypatch.setattr(sidecar, "reserve", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
-    sidecar.main(["--tui"])
-    assert "API key(s)" not in capsys.readouterr().err

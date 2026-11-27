@@ -88,17 +88,6 @@ def test_a_model_the_catalogue_does_not_know_has_no_window_unless_it_is_local():
     assert window_for("claude-haiku-4-5", local_window=8192)[1] == "catalogue"
 
 
-def test_the_interface_holds_no_window_of_its_own():
-    """A per-model number in the screens would drift from `models.toml`."""
-    from pathlib import Path
-
-    ui = Path(__file__).resolve().parents[3] / "kriko-ui" / "src"
-    shipped = {str(row["context"]) for row in modelcatalogue.load().values() if row.get("context")}
-    for path in ui.rglob("*.ts*"):
-        text = path.read_text(encoding="utf-8")
-        assert not any(number in text for number in shipped), path
-
-
 # ── what a plane says ────────────────────────────────────────────────────
 
 

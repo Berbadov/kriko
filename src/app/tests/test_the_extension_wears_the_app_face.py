@@ -59,21 +59,16 @@ def _palette(block: str) -> dict[str, str]:
     }
 
 
-def test_the_panel_and_the_page_keep_one_palette_with_the_app():
-    app = (EXT.parent / "kriko-ui" / "src" / "styles" / "tokens.css").read_text(encoding="utf-8")
-    # Each slice is one palette: the default `:root` (dark), and the paper block
-    # (the explicit light, which the system's light setting repeats). A slice
-    # that ran on would read the gray or white values, since the last one wins.
-    palettes = {
-        "dark": _palette(app[: app.index(":root[data-theme='gray']")]),
-        "light": _palette(app[app.index(":root[data-theme='paper']") : app.index(":root[data-theme='white']")]),
-    }
-    for sheet in (EXT / "hover_lite" / "hover_lite.css", EXT / "options" / "options.css"):
-        text = sheet.read_text(encoding="utf-8").lower()
-        # The ground, the ink, the one navy and the good-sign grey are the app's,
-        # in both themes, so the panel is the app's face and not a second one.
-        for theme, palette in palettes.items():
-            for token in ("ground", "ink", "brand", "positive"):
-                assert token in palette, f"the app has no {token} in its {theme} palette"
-                colour = palette[token]
-                assert colour in text, f"{sheet.name} lacks the app's {theme} {token} {colour}"
+def test_the_panel_and_the_page_keep_one_palette():
+    panel = (EXT / "hover_lite" / "hover_lite.css").read_text(encoding="utf-8")
+    options = (EXT / "options" / "options.css").read_text(encoding="utf-8")
+    # Dark defaults and explicit light palette tokens must agree between panel
+    # and options stylesheets.
+    p_dark = _palette(panel[: panel.index("--light-bg-base:")])
+    o_dark = _palette(options[: options.index("--light-bg-base:")])
+    p_light = _palette(panel[panel.index("--light-bg-base:") : panel.index("/* END shared palette tokens */")])
+    o_light = _palette(options[options.index("--light-bg-base:") : options.index("/* END shared palette tokens */")])
+    for key in ("bg-base", "bg-panel", "fg", "brand", "ok-ink"):
+        assert p_dark[key] == o_dark[key], f"dark {key} differs between panel and options"
+    for key in ("light-bg-base", "light-bg-panel", "light-fg", "light-brand", "light-ok-ink"):
+        assert p_light[key] == o_light[key], f"light {key} differs between panel and options"

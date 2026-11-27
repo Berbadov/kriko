@@ -475,12 +475,12 @@ test("the small toolbar icon reflects a live app without replacing a page's risk
     request.url === "http://127.0.0.1:8787/api/health"));
 });
 
-test("the toolbar icon becomes muted when the app stops answering", async () => {
+test("the toolbar icon becomes muted when neither app nor catalogs are ready", async () => {
   const h = loadBackground({ offline: true });
   h.alarmListeners[0]({ name: "kriko-connection" });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(h.state.toolbarIcon[16], "assets/icons/icon-offline-16.png");
-  assert.match(h.state.toolbarTitle, /not running/i);
+  assert.match(h.state.toolbarTitle, /add catalogs/i);
 });
 
 // An alarm is registered once and then lives in Chrome, not in the worker. So
@@ -707,42 +707,20 @@ test("an answer the app did not store offers neither of them", async () => {
 // reported success and declined to open a tab, so the button did nothing at
 // all, visibly. These four tests are the four answers it can now give.
 
-test("a raised window means no browser tab", async () => {
+test("a reachable local engine opens the route in a browser tab", async () => {
   const h = loadBackground({
-    routes: { "/api/focus": { accepted: true, route: "check", delivery: "raised" } },
+    routes: { "/api/health": { status: "ok", version: "0.4.1" } },
   });
   const got = await send(h, {
     type: "OPEN_IN_APP",
     payload: { route: "check", fallbackUrl: "http://127.0.0.1:8787/#/check" },
   });
-  assert.equal(got.raised, true);
-  assert.deepEqual(h.state.tabsCreated, []);
-});
-
-test("no shell attached says the window is not connected and opens no tab", async () => {
-  // The engine answers, but nothing is reading its stdout to raise a window.
-  // The fallback tab used to open here; it pointed at the retired Svelte
-  // hash routes, so the reader got a page that no longer exists. The answer
-  // is now a named error the panel can say, and no tab.
-  const h = loadBackground({
-    routes: { "/api/focus": { accepted: true, route: "check", delivery: "no_shell" } },
-  });
-  const got = await send(h, {
-    type: "OPEN_IN_APP",
-    payload: { route: "check", fallbackUrl: "http://127.0.0.1:8787/#/check" },
-  });
-  assert.equal(got.ok, false);
-  assert.equal(got.code, "DESKTOP_NOT_CONNECTED");
-  assert.equal(got.delivery, "no_shell");
-  assert.deepEqual(h.state.tabsCreated, []);
+  assert.equal(got.ok, true);
+  assert.equal(got.opened, true);
+  assert.deepEqual(h.state.tabsCreated, ["http://127.0.0.1:8787/#/check"]);
 });
 
 test("nothing running is reported, not opened in a dead tab", async () => {
-  // extension-2 (B145 audit): a *transport* failure means there is no engine
-  // on the other end at all, so the old fallback opened a browser tab onto
-  // ERR_CONNECTION_REFUSED — a tab with nothing on it and nothing the reader
-  // can do about it. "no_shell" (above) is different: the engine answered,
-  // it just has no window to raise, and a tab is the right answer there.
   const h = loadBackground({ offline: true });
   const got = await send(h, {
     type: "OPEN_IN_APP",
@@ -753,10 +731,7 @@ test("nothing running is reported, not opened in a dead tab", async () => {
   assert.deepEqual(h.state.tabsCreated, []);
 });
 
-test("an app that is open but never answers is named as hung, not as closed", async () => {
-  // fetch has no timeout of its own: a wedged app held the panel's spinner
-  // forever. The worker's clock ends it, and the reader is told the app is
-  // open-but-stuck — "open the Kriko app" would be advice they already took.
+test("an engine that is open but never answers is named as hung, not as closed", async () => {
   const h = loadBackground({ hung: true });
   const got = await send(h, {
     type: "OPEN_IN_APP",
@@ -768,35 +743,15 @@ test("an app that is open but never answers is named as hung, not as closed", as
   assert.deepEqual(h.state.tabsCreated, []);
 });
 
-test("a route the app refuses is reported, not opened in a tab", async () => {
-  // A 422 can only mean this extension built a route the app cannot
-  // navigate to. Opening a tab at that same bad route hides a defect in our
-  // code behind a fallback meant for a missing app.
-  const h = loadBackground({
-    routes: { "/api/focus": { detail: "not a route this app could navigate to" } },
-    statuses: { "/api/focus": 422 },
-  });
+test("packs route opens the extension catalogs settings directly", async () => {
+  const h = loadBackground({ offline: true });
   const got = await send(h, {
     type: "OPEN_IN_APP",
-    payload: { route: "nope!", fallbackUrl: "http://127.0.0.1:8787/#/nope!" },
+    payload: { route: "packs", fallbackUrl: "http://127.0.0.1:8787/#/packs" },
   });
-  assert.equal(got.ok, false);
-  assert.match(got.error, /not a route/);
-  assert.deepEqual(h.state.tabsCreated, []);
-});
-
-test("an older extension's `raised` key still means what it said", async () => {
-  // The extension ships on its own clock, so the app keeps the alias — and
-  // the worker reads it when a server predating `delivery` answers.
-  const h = loadBackground({
-    routes: { "/api/focus": { accepted: true, route: "check", raised: true } },
-  });
-  const got = await send(h, {
-    type: "OPEN_IN_APP",
-    payload: { route: "check", fallbackUrl: "http://127.0.0.1:8787/#/check" },
-  });
-  assert.equal(got.raised, true);
-  assert.deepEqual(h.state.tabsCreated, []);
+  assert.equal(got.ok, true);
+  assert.equal(h.state.optionsOpened, 1);
+  assert.equal(h.state.local.krikoOptionsFocus, "catalogs");
 });
 
 

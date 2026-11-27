@@ -6,6 +6,7 @@
     <link rel="stylesheet" href="options.css" />
   </head>
   <body>
+    <canvas class="sunset-sky" id="sunset-sky" aria-hidden="true"></canvas>
     <main>
       <header class="brand">
         <svg viewBox="0 0 273.7 100" role="img" aria-label="Kriko"><defs><clipPath id="kriko-cap"><rect x="-30" y="0" width="333.7" height="100"/></clipPath></defs><g transform="translate(0 0)" clip-path="url(#kriko-cap)" fill="none" stroke="currentColor" stroke-linejoin="miter" stroke-miterlimit="6"><path d="M8 -2V102" stroke-width="16"/><path d="M8 50L52 -16M8 50L52 116" stroke-width="14"/></g><g transform="translate(59.8 0)" clip-path="url(#kriko-cap)" fill="none" stroke="currentColor" stroke-linejoin="miter" stroke-miterlimit="6"><path d="M8 102V8H36L48 20V30L36 42H8" stroke-width="16"/><path d="M30 42L55.4 108" stroke-width="14"/></g><g transform="translate(128.8 0)" fill="currentColor"><rect x="0" y="0" width="16" height="100"/></g><g transform="translate(157.8 0)" clip-path="url(#kriko-cap)" fill="none" stroke="currentColor" stroke-linejoin="miter" stroke-miterlimit="6"><path d="M8 -2V102" stroke-width="16"/><path d="M8 50L52 -16M8 50L52 116" stroke-width="14"/></g><g transform="translate(217.7 0)" fill="none" stroke="currentColor" stroke-linejoin="miter" stroke-miterlimit="6" stroke-width="16"><path d="M20 8H36L48 20V80L36 92H20L8 80V20Z"/></g></svg>
@@ -24,46 +25,29 @@
       </header>
       <h1>Settings</h1>
 
-      <form id="form" data-step="address" novalidate>
-        <label for="base">App address</label>
-        <input
-          id="base"
-          name="base"
-          type="text"
-          spellcheck="false"
-          autocomplete="off"
-          placeholder="http://127.0.0.1:8787"
-        />
+      <section class="offline" id="offline-section" data-step="catalogs">
+        <h2>Catalogs</h2>
+        <label class="check"><input type="checkbox" id="offline-enabled" checked />
+          Answer from catalogs stored in this browser.</label>
+        <ul id="offline-packs" class="sites-list"></ul>
         <div class="row">
-          <button type="submit" id="save">Save and test</button>
-          <button type="button" id="reset" class="quiet">
-            Back to the default
-          </button>
+          <button type="button" id="offline-refresh">Update catalogs</button>
+          <button type="button" id="offline-import" class="quiet">Import .kpack file</button>
+          <input type="file" id="offline-file" accept=".kpack,.sqlite" hidden />
         </div>
-      </form>
-
-      <p id="status" class="status" role="status" aria-live="polite"></p>
+        <p id="offline-status" class="status" role="status" aria-live="polite"></p>
+        <p id="offline-quota" class="status"></p>
+      </section>
 
       <section class="sites" id="sites-section" data-step="sites">
         <h2>Sites</h2>
         <ul id="sites" class="sites-list"></ul>
         <div class="row">
           <button type="button" id="grant">Allow the pending sites</button>
+          <button type="button" id="grant-all" class="quiet">Read all product pages</button>
           <button type="button" id="recheck" class="quiet">Check again</button>
         </div>
         <p id="sites-status" class="status" role="status" aria-live="polite"></p>
-      </section>
-
-      <section class="kept" id="kept-section">
-        <h2>Saved here</h2>
-        <p class="kept-counts" id="kept-counts"></p>
-        <div class="row">
-          <button type="button" id="clear-answers" class="quiet">Forget the saved answers</button>
-          <button type="button" id="clear-pages" class="quiet">Forget the pages</button>
-          <button type="button" id="clear-intents" class="quiet">Forget the retry ids</button>
-          <button type="button" id="clear-all" class="quiet">Forget it all</button>
-        </div>
-        <p id="kept-status" class="status" role="status" aria-live="polite"></p>
       </section>
 
       <section class="appearance">
@@ -85,6 +69,18 @@
         <p id="sensitivity-status" class="status" role="status" aria-live="polite"></p>
       </section>
 
+      <section class="kept" id="kept-section">
+        <h2>Saved here</h2>
+        <p class="kept-counts" id="kept-counts"></p>
+        <div class="row">
+          <button type="button" id="clear-answers" class="quiet">Forget the saved answers</button>
+          <button type="button" id="clear-pages" class="quiet">Forget the pages</button>
+          <button type="button" id="clear-intents" class="quiet">Forget the retry ids</button>
+          <button type="button" id="clear-all" class="quiet">Forget it all</button>
+        </div>
+        <p id="kept-status" class="status" role="status" aria-live="polite"></p>
+      </section>
+
       <section class="buying">
         <h2>Shopping</h2>
         <label class="check"><input type="checkbox" id="buyer-guard" checked />
@@ -97,17 +93,24 @@
         <p id="notify-status" class="status" role="status" aria-live="polite"></p>
       </section>
 
-      <section class="offline" id="offline-section">
-        <h2>Offline catalogs</h2>
-        <label class="check"><input type="checkbox" id="offline-enabled" checked />
-          Answer from catalogs stored in this browser when the app is not running.</label>
-        <ul id="offline-packs" class="sites-list"></ul>
+      <form id="form" data-step="address" novalidate>
+        <label for="base">Local engine address (optional)</label>
+        <input
+          id="base"
+          name="base"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="http://127.0.0.1:8787"
+        />
         <div class="row">
-          <button type="button" id="offline-refresh">Update catalogs</button>
+          <button type="submit" id="save">Save and test</button>
+          <button type="button" id="reset" class="quiet">
+            Back to the default
+          </button>
         </div>
-        <p id="offline-status" class="status" role="status" aria-live="polite"></p>
-        <p id="offline-quota" class="status"></p>
-      </section>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+      </form>
 
       <section class="version">
         <h2>Versions</h2>
@@ -122,6 +125,7 @@
         <p id="tour-status" class="status" role="status" aria-live="polite"></p>
       </section>
     </main>
+    <script src="../hover_lite/sunset_sky.js"></script>
     <script src="options.js"></script>
   </body>
 </html>
