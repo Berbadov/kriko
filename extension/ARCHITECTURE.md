@@ -1,13 +1,14 @@
 # Kriko extension architecture
 
 A standalone browser extension that answers "what is known to go wrong with this
-exact product" from real sources, without leaving the browser. Chrome and Edge use
-the Side Panel; Firefox uses its sidebar. One WXT + React DOM + TypeScript build
-per target.
+exact product" from real sources, without leaving the browser. Chrome hosts the
+main app in its side panel and Firefox in its sidebar; all three targets have the
+floating panel, and Edge falls back to a popup window. One WXT + React DOM +
+TypeScript build per target.
 
-The extension is a client, not a second server. It imports `src/engine` and
-`shared/` from the phone app unchanged and adds browser-native storage, routing,
-page reading, alerting and UI around them.
+The extension is a client, not a second server. It imports the shared engine in
+`../src/engine` and the price reader in `../shared` unchanged, and adds
+browser-native storage, routing, page reading, alerting and UI around them.
 
 ```text
 sidepanel (React) ── runTurn() ── engine (src/engine)
@@ -31,26 +32,29 @@ background (service worker)       content script (retailer pages)
 ## Decisions
 
 1. **WXT 0.21.x, separate package.** `extension/package.json`, own
-   `tsconfig.json`, `vitest.config.ts`, `wxt.config.ts`. The root app excludes
-   `extension/` from its tsconfig and eslint so its typecheck, lint and offline
-   tests are untouched. Importing `../src/engine` is a source import; there is no
-   copied engine.
+   `tsconfig.json`, `vitest.config.ts`, `wxt.config.ts`. The engine and `shared/`
+   sit one level up and are imported as source; there is no copied engine.
+   `resolve.dedupe` in both Vite configs and the `react` paths in `tsconfig.json`
+   keep the shared `src/i18n.ts` on the extension's own React, and
+   `types/react-native.d.ts` supplies the two style types `src/theme/tokens.ts`
+   uses.
 2. **The turn runs in the side panel, not the service worker.** `runTurn` streams
    through callbacks and the engine's transport prefers `XMLHttpRequest`, which a
    MV3 service worker does not have. The background owns only alarms, windows,
    badges, notifications and tab injection.
-3. **Three AI routes, no subscriptions.** "Kriko ücretsiz" (hosted gateway),
-   Chrome built-in AI (Prompt API, Chrome only, on-device), and the user's own
-   keys. Keys live in `chrome.storage.local`, are sent only to the chosen
-   provider, and are never logged.
+3. **Five AI routes, no subscriptions.** "Kriko free" (hosted gateway), Chrome
+   built-in AI (Prompt API, Chrome only, on-device), the user's own keys and
+   local runtimes, an installed CLI agent through the native host, and an
+   experimental web-chat page. Keys live in `chrome.storage.local`, are sent
+   only to the chosen provider, and are never logged.
 4. **Search is independent of the answer route.** Kriko search, or a Tavily,
    Brave, Linkup or Exa key. Chrome built-in AI can answer over evidence, but it
    still needs search access (Kriko or a search key).
 5. **One storage vocabulary.** `chrome.storage.local` for small, synchronous-ish
    settings and session; IndexedDB for append-heavy or binary data. The
-   AsyncStorage shim is the bundler alias for
-   `@react-native-async-storage/async-storage`, so `saved.ts` and similar engine
-   modules run without edits.
+   AsyncStorage shim (`src/storage/async-storage.ts`) is aliased for
+   `@react-native-async-storage/async-storage`, so an engine module that imports
+   the package runs on IndexedDB unchanged.
 6. **Compare grows from panel width.** The background creates a `popup` window at
    the panel's width and steps it to the target width over ~280 ms with
    `chrome.windows.update`; the page staggers its columns with CSS. The target is
@@ -65,10 +69,10 @@ background (service worker)       content script (retailer pages)
    composer.
 8. **Nothing leaves the browser without a request.** Settings, history, watches,
    vault and catalog cache are local. Telemetry is off by default and reuses the
-   phone's event shapes; page content/URLs are only included with a second,
+   engine's event shapes; page content/URLs are only included with a second,
    explicit content consent.
 9. **No comments in code unless the file needs a module-level rationale.**
-   Formatting and naming follow the phone app.
+   Formatting and naming follow the rest of the repository.
 
 ## Neutrality
 
@@ -83,10 +87,10 @@ Internal rules; no user-facing pledge copy.
   context shows nothing.
 - Outbound links pass the engine's `cleanOutboundUrl()` (`src/engine/outboundUrl.ts`):
   `utm_*`, affiliate and partner identifiers are stripped, and known redirect
-  wrappers are unwrapped before a link reaches the DOM. This branch adds a small
-  set of network names (`awc`, `ref`, `awinaffid`, `awinmid`, `awinid`, `cj_aid`,
-  `cj_pid`, `pe_cid`, `sc_cid`, `zanpid`) to the engine's tracking list rather
-  than keeping an extension-local copy.
+  wrappers are unwrapped before a link reaches the DOM. The extension's network
+  names (`awc`, `ref`, `awinaffid`, `awinmid`, `awinid`, `cj_aid`, `cj_pid`,
+  `pe_cid`, `sc_cid`, `zanpid`) live in the engine's tracking list rather than in
+  an extension-local copy.
 - Source ranking and selection take no advertiser input. The ad slot is rendered
   after the turn, from data the turn never sees.
 
@@ -221,10 +225,17 @@ extension/
   entrypoints/
     background.ts            alarms, badge, compare window, injection, session
     sidepanel/               main app: chat, settings, history, catalog, prices, vault
+    panel/                   the same app as the floating panel's iframe
     compare/                 popup page with staged columns
     retailer.content.ts      detection + Shadow DOM pill
+    webai.content.ts         types the prompt into a chat page
+    hover-panel.ts           the floating panel host: drag, resize, bubble
   src/
     ads/                     sponsor adapter + slot; isolated from the engine
+    agents/
+      background.ts          native messaging port: detect, run, connect script
+      installer.ts           one self-contained installer per OS
+      bundled.ts             the host sources as ?raw strings
     catalog/                 lazy category loader + search over the bundled index
     compare/                 pure window plan + payload
     engine-bridge/
@@ -234,9 +245,10 @@ extension/
       chrome-turn.ts         one-pass Prompt API turn over fetched evidence
       context.ts             answer -> category/brand context (ads, compare)
       session.ts             gateway session, sign-in, quota headers
-    i18n/                    TR/EN strings, browser language and currency resolution
+    i18n/                    answer language, browser language and currency resolution
     lib/
       messaging.ts           typed runtime messages
+      agents-protocol.ts     native-host port messages
     magnet/
       client.ts              on-device and hosted Magnet: health, search, ranking
     account/
@@ -246,6 +258,7 @@ extension/
       kbutton.ts             the K: product names on a page, the capped placement, the button
       read.ts                injected active-tab extraction, screenshot
       retailer-hosts.ts      curated hosts and optional-site matcher
+      restricted.ts          pages the extension cannot inject into
     prices/
       store.ts               watches (IDB via the shim)
       check.ts               priceTrackingCore checker with retrieval deps
@@ -253,16 +266,16 @@ extension/
     sources/                 the reader's source rules (UI stub, engine later)
     providers/
       types.ts               route + provider settings
-      agent.ts               agent ids, labels, host name, web sites
-      agents.ts              the local agent adapter: native messaging, HTTP bridge, web page
       ai-route.ts            the answer route union (kriko, chrome, own, agent, webai)
-      openai.ts              OpenAI-compatible adapter (OpenAI, OpenRouter, DeepSeek, Groq)
+      permissions.ts         the origin each route needs, requested on use
+      local.ts               model discovery for Ollama, LM Studio, llama.cpp
+      openai.ts              OpenAI-compatible adapter (OpenAI, OpenRouter, DeepSeek, Groq, NVIDIA, local)
       mistral.ts             Mistral official SDK adapter
       anthropic.ts           Anthropic official SDK adapter
       google.ts              Google Gen AI SDK adapter
       chrome-ai.ts           Prompt API adapter
       agents.ts              installed-agent adapter (native host, then HTTP bridge)
-      agent.ts               agent ids, bridge URL, web chat sites
+      agent.ts               agent ids, labels, bridge URL, web chat sites
       index.ts               factory
     search/
       adapters.ts            Tavily, Brave, Linkup, Exa, Kriko
@@ -274,6 +287,9 @@ extension/
       remembered.ts          the products pressed with K, newest first
       vault.ts               vault records + photo blobs
     telemetry/               opt-in consent + event queue
+    growth/                  review prompt state
+    webai/                   selectors for the experimental chat-page route
+    dev/                     the optional personal seed build guard
     ui/                      spec-board surfaces, Figtree/Newsreader, palette tokens
   native-host/
     cli.mjs                  detect | install | pair <id> | serve | native | ping
@@ -293,10 +309,13 @@ kriko.settings.v1: {
   firstRun: boolean;
   language: 'en' | 'tr';
   currency: CurrencyChoice;
-  route: 'kriko' | 'chrome' | 'own';
-  own: { provider: 'openai'|'openrouter'|'deepseek'|'groq'|'mistral'|'google'|'anthropic';
+  route: 'kriko' | 'chrome' | 'own' | 'agent' | 'webai';
+  own: { provider: 'openai'|'openrouter'|'deepseek'|'groq'|'nvidia'|'mistral'|'google'|'anthropic'|
+                     'ollama'|'lmstudio'|'llamacpp';
          apiKey: string; model: string; baseUrl?: string };
-  search: { provider: 'kriko'|'tavily'|'brave'|'linkup'|'exa'; apiKey: string };
+  search: { provider: 'kriko'|'magnet'|'tavily'|'brave'|'linkup'|'exa'; apiKey: string;
+            backup: SearchProvider; backupApiKey: string; magnetUrl?: string; magnetLog?: boolean };
+  agent: { id: 'claude'|'codex'|'vibe'; model: string; webSite: 'gemini'|'claude'|'chatgpt' };
   nudge: { global: boolean; sitesOff: string[]; anySite: boolean };
   notifications: boolean;
   telemetry: { usage: boolean; content: boolean };
@@ -345,6 +364,7 @@ No IndexedDB data is synchronized. Clearing extension data removes everything.
 | `nativeMessaging` | the agent route asks the Kriko agent host to run a CLI agent |
 | host: curated retailers + `https://api.kriko.cc/*` | the nudge runs without a prompt; the free route works |
 | optional `https://*/*` | own-key provider endpoints and the opt-in any-site nudge, requested only when used |
+| optional `http://localhost/*`, `http://127.0.0.1/*` | local runtimes (Ollama, LM Studio, llama.cpp) and Kriko Magnet, requested only when picked |
 | optional `https://gemini.google.com/*`, `https://claude.ai/*`, `https://chatgpt.com/*` | the experimental web chat route, requested only on a click |
 
 No `tabs` permission: tab URLs come from `activeTab` after a user action. No
@@ -430,14 +450,11 @@ close it. Pages that refuse injection (`chrome://`, Web Store, PDF viewer) fall
 back to the side panel/sidebar; “Open in the side panel” in settings forces that
 fallback. Compare stays a growing popup.
 
-The phone app is the visual source. A time-boxed spike of importing its
-React Native components directly was rejected: Vite would have to parse
-`react-native`'s Flow source (`import typeof` in `index.js`), alias
-`react-native` to `react-native-web`, resolve `.web.ts` variants, and satisfy
-`expo-*`, Skia and Reanimated module loading under MV3. The components were
-ported to DOM instead, keeping the phone tokens, type scale, radii, Figtree +
-Newsreader, clay send, dashed disabled ring, pixel-bag loader, suggestions,
-source chips and the dark/light palettes.
+The panel keeps the mobile design language without importing React Native: 400
+px panel, Figtree + Newsreader, the shared palette and type tokens, clay send,
+dashed disabled ring, pixel-bag loader, suggestions, source chips and the
+dark/light palettes. The shared tokens are in `../src/theme`; the extension maps
+them to CSS in `src/ui/tokens.ts`.
 
 The chrome follows the extension language (first-run choice or the browser
 preference). Answer-side labels — the section title and the source count — follow
@@ -449,7 +466,7 @@ the card, opening Auto / Find / Alternative / Research with one-line hints. The
 header and toolbar icons use the brand lockup: navy `#0B1020` tile, white K and
 the sky `#6E96C8` pixel bag, then KRIKO in Figtree 800.
 
-## NVIDIA and the personal dev seed
+## NVIDIA
 
 `nvidia` is an OpenAI-compatible own-key preset
 (`https://integrate.api.nvidia.com/v1`), defaulting to
@@ -458,23 +475,19 @@ forces the first research call to the tool channel (`tool_choice: required`) for
 NVIDIA models because Bolt otherwise writes the intended call as prose.
 
 Search has an optional backup; a primary error, a 429 or zero results sends the
-same query to the backup once. `bun run build:dev-seed` reads Machine/User
-environment variables explicitly, writes a gitignored generated module, builds
-`.output/chrome-mv3-dev-seed`, marks it and removes the source. Store builds and
-zips refuse while that source/marker exists.
+same query to the backup once.
 
 ## Panel surfaces
 
-The owner's spec board (`kriko-brand/spec`, sections 14–18) is the visual source:
-400 px panel, Figtree + Newsreader, palette tokens with the two contrast fixes
-(`ink3 #68665F` on light, `edgeControl #7D7B76` on dark), a hollow dashed ring
-for the disabled send, a 1120 × 640 compare window, and list-based priorities
-and source rules. The composer suggestions come from `src/engine/suggest.ts`,
-the mode row is the engine's `ASK_MODES` (including `auto`), and the first-run
-currency falls back to `GET /v1/region` when the browser locale names none.
-Priorities and source rules are local UI stubs with their own models
-(`src/priorities/model.ts`, `src/sources/model.ts`); the engine that reads them
-arrives on a later branch.
+The visual source is the Kriko design system: 400 px panel, Figtree + Newsreader,
+palette tokens with the two contrast fixes (`ink3 #68665F` on light,
+`edgeControl #7D7B76` on dark), a hollow dashed ring for the disabled send, a
+1120 × 640 compare window, and list-based priorities and source rules. The
+composer suggestions come from `src/engine/suggest.ts`, the mode row is the
+engine's `ASK_MODES` (including `auto`), and the first-run currency falls back to
+`GET /v1/region` when the browser locale names none. Priorities and source rules
+are local UI stubs with their own models (`src/priorities/model.ts`,
+`src/sources/model.ts`).
 
 ## Reused from `src/engine`
 
@@ -482,26 +495,9 @@ arrives on a later branch.
 ranking and credibility, citations, listings, product metadata, price reading
 and `priceTrackingCore`, catalog matching/browsing, `suggest.ts` for composer
 completions, `outboundUrl.ts`, telemetry shapes, currency and research
-language. The only engine change on this branch adds network names to
-`outboundUrl.ts`; everything else is consumed as-is.
+language. The engine files are consumed as-is.
 
 Reimplemented in the extension: browser storage, AsyncStorage shim, provider
 transport adapters (SDK clients instead of XHR), search/fetch adapters, active-tab
 reading, retailer detection/UI, compare window orchestration, notifications and
-alarms, vault UI/storage, spec-board settings/priorities/sources UI, sponsor slot.
-
-## Server changes
-
-- CORS allow-list for `chrome-extension://` and `moz-extension://` origins
-  (store id `bdifnaggafjokndlpjgmlfappcoehdjb`, plus `KRIKO_EXTENSION_ORIGINS`).
-- `POST /v1/session {client:"extension"}` skips Play Integrity (there is no Play
-  build) and keeps the existing per-IP new-device limits.
-- Free quota defaults `KRIKO_FREE_USER_DAILY_USD=0.10` and
-  `KRIKO_FREE_DAILY_BUDGET_USD=1` in config and `server/worker/wrangler.toml`.
-- `X-Kriko-Quota-Remaining` / `-Limit` / `-Spend` / `-Limit-Usd` / `-Reset` on
-  authenticated responses, exposed to extension origins, and the same estimate
-  in the account body as `daily`.
-- The merge with `main` kept the region/geocode and maps routes, thinking-effort
-  ceilings, TTS daily share and the screen-capture switch beside these changes.
-- `KRIKO_NEW_USER_PLAN="pro"` stays for closed testing; `main` now accepts
-  either `"free"` or `"pro"` in the production worker config assertion.
+alarms, vault UI/storage, settings/priorities/sources UI, sponsor slot.
