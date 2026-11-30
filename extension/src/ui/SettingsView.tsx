@@ -416,15 +416,6 @@ export function SettingsView(props: {
       </section>
 
       <section className="card stack">
-        <span className="label">{tr ? 'Sponsor' : 'Sponsor'}</span>
-        <div className="field">
-          <span>{tr ? 'EthicalAds yayıncı kimliği' : 'EthicalAds publisher id'}</span>
-          <input className="input" value={draft.ads.publisherId} onChange={(event) => set({ ads: { publisherId: event.target.value } })} onBlur={() => void persist({ ads: draft.ads })} />
-          <span className="hint">{tr ? 'Boşken sponsor alanı hiç görünmez. Ücretsiz yolda ve bağlamsızsa gösterilmez.' : 'The slot renders nothing while empty. It never appears for the product being discussed.'}</span>
-        </div>
-      </section>
-
-      <section className="card stack">
         <details className="setup-details">
           <summary>{tr ? 'Kurulum rehberi · BYOK, Yerel LLM & Magnet' : 'Setup guide · BYOK, Local LLM & Magnet'}</summary>
           <div className="setup-guide">

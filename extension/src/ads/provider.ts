@@ -1,44 +1,70 @@
 export interface SponsorAd {
   id: string;
-  text: string;
-  url: string;
-  image: string;
-  campaign: string;
-  keywords: string[];
+  headline: string;
+  content: string;
+  cta: string;
+  link: string;
+  linkDomain: string;
+  viewUrl: string;
+  campaignType: string;
 }
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function trustedEthicaladsUrl(value: unknown): string {
+  const raw = text(value);
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.toLowerCase();
+    return url.protocol === 'https:' && (host === 'ethicalads.io' || host.endsWith('.ethicalads.io')) ? raw : '';
+  } catch {
+    return '';
+  }
+}
+
+function sponsorOf(body: Record<string, unknown>): SponsorAd | null {
+  const ad: SponsorAd = {
+    id: text(body.id),
+    headline: text(body.headline),
+    content: text(body.content),
+    cta: text(body.cta),
+    link: trustedEthicaladsUrl(body.link),
+    linkDomain: text(body.linkDomain),
+    viewUrl: trustedEthicaladsUrl(body.viewUrl),
+    campaignType: text(body.campaignType),
+  };
+  if (!ad.link || !ad.viewUrl || (!ad.headline && !ad.content)) return null;
+  return ad;
+}
+
 export async function fetchSponsor(
-  publisherId: string,
+  gateway: string,
+  token: string,
   keywords: readonly string[],
+  language: 'en' | 'tr',
   signal?: AbortSignal,
 ): Promise<SponsorAd | null> {
-  if (!publisherId.trim()) return null;
-  const params = new URLSearchParams({
-    publisher: publisherId.trim(),
-    ad_type: 'text',
-    campaign_types: 'paid,house',
-    keywords: keywords.filter(Boolean).slice(0, 8).join(','),
-  });
+  if (!token.trim() || signal?.aborted) return null;
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), 3000);
+  const abort = () => timeout.abort();
+  signal?.addEventListener('abort', abort);
   try {
-    const response = await fetch(`https://server.ethicalads.io/api/v1/decision/?${params.toString()}`, { signal });
+    const response = await fetch(`${gateway.replace(/\/+$/, '')}/v1/sponsor`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ keywords: keywords.filter(Boolean).slice(0, 8), language }),
+      signal: timeout.signal,
+    });
+    if (response.status === 204) return null;
     if (!response.ok) return null;
-    const body = await response.json() as Record<string, unknown>;
-    const url = text(body.link);
-    const copy = text(body.body) || text(body.text);
-    if (!url || !copy) return null;
-    return {
-      id: text(body.id) || url,
-      text: copy,
-      url,
-      image: text(body.image),
-      campaign: text(body.campaign),
-      keywords: Array.isArray(body.keywords) ? body.keywords.filter((word): word is string => typeof word === 'string') : [],
-    };
+    return sponsorOf((await response.json()) as Record<string, unknown>);
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
   }
 }

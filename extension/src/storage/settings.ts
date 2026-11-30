@@ -46,7 +46,6 @@ export function normalizeSettings(raw: unknown): Settings {
   const search = value.search && typeof value.search === 'object' ? (value.search as Record<string, unknown>) : {};
   const nudge = value.nudge && typeof value.nudge === 'object' ? (value.nudge as Record<string, unknown>) : {};
   const telemetry = value.telemetry && typeof value.telemetry === 'object' ? (value.telemetry as Record<string, unknown>) : {};
-  const ads = value.ads && typeof value.ads === 'object' ? (value.ads as Record<string, unknown>) : {};
   const route = ['chrome', 'own', 'agent', 'webai'].includes(String(value.route)) ? (value.route as Settings['route']) : 'kriko';
   const agentRaw = value.agent && typeof value.agent === 'object' ? (value.agent as Record<string, unknown>) : {};
   const searchProvider = ['kriko', 'magnet', 'tavily', 'brave', 'linkup', 'exa'].includes(String(search.provider))
@@ -92,9 +91,6 @@ export function normalizeSettings(raw: unknown): Settings {
     telemetry: {
       usage: bool(telemetry.usage, false),
       content: bool(telemetry.content, false) && bool(telemetry.usage, false),
-    },
-    ads: {
-      publisherId: text(ads.publisherId, 120),
     },
     agent: {
       id: (AGENT_IDS as readonly unknown[]).includes(agentRaw.id) ? (agentRaw.id as Settings['agent']['id']) : DEFAULT_AGENT_SETTINGS.id,

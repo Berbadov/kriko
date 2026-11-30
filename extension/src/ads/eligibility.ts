@@ -27,7 +27,7 @@ function mentions(haystack: string, needle: string): boolean {
  */
 export function sponsorEligible(ad: SponsorAd, context: SponsorContext): boolean {
   if (!context.category && context.brands.length === 0) return false;
-  const haystack = fold([ad.text, ad.campaign, ad.keywords.join(' ')].join(' '));
+  const haystack = fold([ad.headline, ad.content, ad.cta, ad.campaignType, ad.linkDomain].join(' '));
   if (context.brands.some((brand) => mentions(haystack, brand))) return false;
   if (context.category && mentions(haystack, context.category.replace(/-/g, ' '))) return false;
   return true;

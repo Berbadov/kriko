@@ -49,10 +49,6 @@ export interface TelemetrySettings {
   content: boolean;
 }
 
-export interface AdSettings {
-  publisherId: string;
-}
-
 export const LOCAL_OWN_PROVIDERS: readonly OwnProvider[] = ['ollama', 'lmstudio', 'llamacpp'];
 
 export function isLocalProvider(provider: OwnProvider): boolean {
@@ -145,7 +141,6 @@ export interface Settings extends AiSettings {
   nudge: NudgeSettings;
   notifications: boolean;
   telemetry: TelemetrySettings;
-  ads: AdSettings;
 }
 
 export const GATEWAY_ORIGIN = 'https://api.kriko.cc';
@@ -183,8 +178,5 @@ export const DEFAULT_SETTINGS: Settings = {
   telemetry: {
     usage: false,
     content: false,
-  },
-  ads: {
-    publisherId: '',
   },
 };
