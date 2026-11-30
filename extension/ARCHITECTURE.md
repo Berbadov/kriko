@@ -78,62 +78,34 @@ background (service worker)       content script (retailer pages)
 
 Internal rules; no user-facing pledge copy.
 
-- Ad data lives in `src/ads/` with no import path into the engine bridge
+- Affiliate code lives in `src/ads/` with no import path into the engine bridge
   (`src/engine/*`), turn builder, prompt, history or source list. A structural
   test fails if `src/ads/**` imports engine/chat/history modules or if
   `src/engine/**` imports ads.
-- A sponsor is only eligible when the current answer has a known category or
-  brand and no brand/category overlap with the ad's own text and domain. Unknown
-  context shows nothing.
 - Outbound links pass the engine's `cleanOutboundUrl()` (`src/engine/outboundUrl.ts`):
   `utm_*`, affiliate and partner identifiers are stripped, and known redirect
   wrappers are unwrapped before a link reaches the DOM. The extension's network
   names (`awc`, `ref`, `awinaffid`, `awinmid`, `awinid`, `cj_aid`, `cj_pid`,
   `pe_cid`, `sc_cid`, `zanpid`) live in the engine's tracking list rather than in
   an extension-local copy.
-- Source ranking and selection take no advertiser input. The ad slot is rendered
-  after the turn, from data the turn never sees.
+- Source ranking and selection take no affiliate input.
 
-## Ads and affiliate links
+## Affiliate links
 
-The free plan is ad-supported; every other route is not.
-
-- **One source, one route.** Ads come from EthicalAds through the Kriko gateway:
-  `POST {gateway}/v1/sponsor` with the session's bearer token and a
-  `{ keywords, language }` body. MV3 forbids JSONP and remote scripts, and the
-  EthicalAds server API needs a secret token, so the extension never talks to
-  EthicalAds directly. `204` means no ad; a `200` body is accepted only when
-  `link` and `viewUrl` are https on `ethicalads.io`, and any failure — timeout
-  (3 s), bad status, bad shape — means no ad. The request carries the session
-  token and the answer's category only: no personal data, no browsing history,
-  never the page content or the product being discussed.
-- **Who sees one.** Free-plan sessions on the Kriko route, under a finished
-  answer — never while a turn streams, never beside the upgrade card, never on
-  the first-run screen, at most one per answer. Plus/Pro, own-key, local-agent
-  and Chrome-AI sessions never fetch one. `sponsorEligible` keeps the ad away
-  from any answer about the advertised brand or category.
-- **The impression.** Counted exactly once, after at least 50% of the card has
-  stayed visible for one second (IntersectionObserver), by setting an `Image`
-  source to the ad's `viewUrl`. An image load needs no host permission and passes
-  the extension CSP; no `fetch`, no beacon, no identifier beyond the URL the ad
-  itself carried.
-- **Affiliate links.** Build-time only, no user setting: `WXT_AFFILIATE_AMAZON`
-  maps an Amazon host to an Associates `tag`, `WXT_AFFILIATE_DEEPLINK` maps a
-  retailer host to a deeplink prefix, both read through `import.meta.env` and
-  both absent by default, which leaves every link unchanged. `affiliateUrl()`
-  (`src/ads/affiliate.ts`) matches the host and its subdomains, keeps every
-  existing parameter, and refuses a URL that already carries someone else's
-  affiliate parameters (`tag`, `ascsubtag`, `aff_id`, `admitad`, an affiliate
-  `utm_source`, or a known network deeplink). The panel applies it — after the
-  engine's `cleanOutboundUrl()` — only to shop links it renders itself: inline
-  answer links, answer product cards, the source sheet, Compare results and
-  Tracking rows. Never inside web pages, never in a content script, never as a
-  redirect. A rewritten link gets `rel="noopener noreferrer sponsored"`, and the
-  answer or view shows one disclosure line ("Kriko may earn a commission from
-  shop links.") when at least one link was rewritten.
-- **Store declaration.** Because the free plan shows a labelled ad, the Chrome
-  Web Store dashboard must declare "contains ads" for this extension; the
-  permission set does not change because of it.
+Build-time only, no user setting: `WXT_AFFILIATE_AMAZON` maps an Amazon host to
+an Associates `tag`, `WXT_AFFILIATE_DEEPLINK` maps a retailer host to a deeplink
+prefix, both read through `import.meta.env` and both absent by default, which
+leaves every link unchanged. `affiliateUrl()` (`src/ads/affiliate.ts`) matches
+the host and its subdomains, keeps every existing parameter, and refuses a URL
+that already carries someone else's affiliate parameters (`tag`, `ascsubtag`,
+`aff_id`, `admitad`, an affiliate `utm_source`, or a known network deeplink).
+The panel applies it — after the engine's `cleanOutboundUrl()` — only to shop
+links it renders itself: inline answer links, answer product cards, the source
+sheet, Compare results and Tracking rows. Never inside web pages, never in a
+content script, never as a redirect. A rewritten link gets
+`rel="noopener noreferrer sponsored"`, and the answer or view shows one
+disclosure line ("Kriko may earn a commission from shop links.") when at least
+one link was rewritten.
 
 ## AI routes
 
@@ -272,7 +244,7 @@ extension/
     webai.content.ts         types the prompt into a chat page
     hover-panel.ts           the floating panel host: drag, resize, bubble
   src/
-    ads/                     sponsor adapter + slot, affiliate links; isolated from the engine
+    ads/                     affiliate links; isolated from the engine
     agents/
       background.ts          native messaging port: detect, run, connect script
       installer.ts           one self-contained installer per OS
@@ -284,7 +256,6 @@ extension/
       retrieval.ts           search/fetch only, so the background loads no model SDK
       turn.ts                runTurn wrapper, streaming events -> UI state
       chrome-turn.ts         one-pass Prompt API turn over fetched evidence
-      context.ts             answer -> category/brand context (ads, compare)
       session.ts             gateway session, sign-in, quota headers
     i18n/                    answer language, browser language and currency resolution
     lib/
@@ -440,8 +411,7 @@ part of the normal flow.
 - **Chrome Web Store:** single purpose (product reliability checks), minimal
   permissions, no remote code (provider SDKs are bundled), privacy policy URL
   required for the identity and host permissions, data-use disclosure: no sale,
-  no ads personalization, no browsing history collection. The free plan's
-  labelled ad means the dashboard must also declare "contains ads". The retailer
+  no advertising use, no browsing history collection. The retailer
   content script and optional any-site host permission need a clear
   justification and an in-product off switch.
 - **Edge Add-ons:** same package family; declare the same single purpose and
@@ -451,9 +421,7 @@ part of the normal flow.
   free route (authentication info and website content only when the user asks a
   question; telemetry only after opt-in). AMO reviews remote host permissions
   and the use of `identity.launchWebAuthFlow`.
-- No ads on web pages, and no ad for the product being discussed. The free
-  plan's small labelled ad (EthicalAds, through the Kriko gateway) is declared
-  as "contains ads" in the store dashboard.
+- Shop links the panel renders may be affiliate links, disclosed in the panel.
 
 ## Growth
 
@@ -542,4 +510,4 @@ language. The engine files are consumed as-is.
 Reimplemented in the extension: browser storage, AsyncStorage shim, provider
 transport adapters (SDK clients instead of XHR), search/fetch adapters, active-tab
 reading, retailer detection/UI, compare window orchestration, notifications and
-alarms, vault UI/storage, settings/priorities/sources UI, sponsor slot.
+alarms, vault UI/storage, settings/priorities/sources UI.

@@ -700,7 +700,7 @@ export const translations: Record<string, string> = {
   'Answers run on the Kriko service, within your plan’s monthly checks.':
     'Yanıtlar, planının aylık kontrol hakkı içinde Kriko hizmetiyle çalışır.',
 
-  /* --------------------------------------- account, plans, ads, purchases -- */
+  /* --------------------------------------- account, plans, purchases -- */
   'Account and usage': 'Hesap ve kullanım',
   Plan: 'Plan',
   Plans: 'Planlar',
@@ -715,7 +715,6 @@ export const translations: Record<string, string> = {
   'Sign in with Google': 'Google ile oturum aç',
   'Keep your checks on every device.': 'Kontrollerin her cihazda seninle olsun.',
   'Your checks follow you to every device.': 'Kontrollerin her cihazda seninle.',
-  'Ad privacy choices': 'Reklam gizliliği seçenekleri',
   'Delete account': 'Hesabı sil',
   'Deleting…': 'Siliniyor…',
   'Sign-in didn’t finish': 'Oturum açma tamamlanmadı',
@@ -736,36 +735,18 @@ export const translations: Record<string, string> = {
   'Deep research: up to 5 searches per check': 'Derin araştırma: kontrol başına en fazla 5 arama',
   'Deep research runs more searches per check. It’s part of Plus and Pro.':
     'Derin araştırma, kontrol başına daha çok arama yapar. Plus ve Pro’ya dahildir.',
-  'Watch an ad (+1 check)': 'Reklam izle (+1 kontrol)',
-  'Ads for a bonus check': 'Ek kontrol için reklam',
   'Screenshot reads left': 'Kalan ekran okuması',
-  'Loading the ad…': 'Reklam yükleniyor…',
-  'One more check added. Ask again.': 'Bir kontrol daha eklendi. Yeniden sor.',
-  'Thanks for watching. Your check can take a minute.':
-    'İzlediğin için teşekkürler. Kontrol bir dakika içinde eklenir.',
-  'The ad closed early, so no check was added.':
-    'Reklam erken kapandı, kontrol eklenmedi.',
-  'No ad is available right now. Try again later.': 'Şu anda reklam yok. Daha sonra tekrar dene.',
   'Usage limit reached': 'Kullanım sınırına ulaşıldı',
-  'A short ad gives one more check. Plans raise the limit.': 'Kısa bir reklam bir kontrol daha verir. Planlar sınırı yükseltir.',
-  Ad: 'Reklam',
-  Advertisement: 'Reklam',
   'Coming soon': 'Yakında',
   'Plus and Pro aren’t on sale yet. Your free checks keep working.':
     'Plus ve Pro henüz satışta değil. Ücretsiz kontrollerin sürüyor.',
   'Free plan': 'Ücretsiz plan',
-  'Ads and paid plans': 'Reklamlar ve ücretli planlar',
-  'This version carries no ads and no paid plans. There is no advertising SDK in the build and nothing to buy, so no advertising identifier is read and no purchase or billing data exists. The free plan is the only plan, and its allowance is counted by the anonymous account described above.':
-    'Bu sürümde reklam ve ücretli plan yok. Derlemede reklam SDK’sı ve satın alınacak bir şey bulunmadığı için reklam kimliği okunmaz, satın alma veya faturalama verisi oluşmaz. Tek plan ücretsiz plandır ve hakkı yukarıda anlatılan anonim hesapla sayılır.',
-  'This version has no ads and no paid plans. Every feature runs on the free plan.':
-    'Bu sürümde reklam ve ücretli plan yok. Bütün özellikler ücretsiz planda çalışır.',
   'Kriko is free to use. There is nothing to buy in this version.':
     'Kriko ücretsizdir. Bu sürümde satın alınacak bir şey yok.',
   'Current plan': 'Mevcut plan',
   'per month': 'aylık',
   '30 research checks a month': 'Ayda 30 araştırma kontrolü',
   'Quick answers to simple questions': 'Basit sorulara hızlı yanıtlar',
-  'Supported by ads': 'Reklamlarla desteklenir',
   '120 research checks a month': 'Ayda 120 araştırma kontrolü',
   '400 research checks a month': 'Ayda 400 araştırma kontrolü',
   /* -------------------------------------------------- 0.16 catalog -- */
@@ -774,7 +755,6 @@ export const translations: Record<string, string> = {
   'Nothing in the catalog for that.': 'Katalogda buna uygun bir şey yok.',
   'Ask Kriko': 'Kriko’ya sor',
   'Deep compare': 'Derin karşılaştırma',
-  'No ads': 'Reklamsız',
   'Choose Plus': 'Plus’ı seç',
   'Choose Pro': 'Pro’yu seç',
   'Opening the store…': 'Mağaza açılıyor…',
@@ -788,12 +768,11 @@ export const translations: Record<string, string> = {
     'Abonelikler Google Play üzerinden her ay yenilenir. Play Store’dan yönetebilirsin.',
   'Your Kriko account': 'Kriko hesabın',
   'Kriko’s server also reads the two-letter country of your connection when a session opens, so products, prices, shops and nearby vendors match your region. It answers with that country code only; your IP address is not stored or logged for this, and the region used for free allowances still comes from your phone’s locale.': 'Kriko’nun sunucusu bir oturum açıldığında bağlantının iki harfli ülke kodunu okur; böylece ürünler, fiyatlar, mağazalar ve yakındaki satıcılar bölgene uygun çıkar. Yanıtta yalnızca bu ülke kodunu döndürür; IP adresin bunun için saklanmaz veya günlüğe yazılmaz ve ücretsiz haklarda kullanılan bölge yine telefonunun dilinden gelir.',
-  'With the Kriko service, this phone gets an anonymous account on first use. Its plan, monthly allowance and usage counts live on Kriko’s server. If you sign in with Google, the server stores only which provider you used and a hashed form of that provider’s account ID, so the same checks follow you to another device. Your email address, name and photo are not stored. Delete account in Settings removes the plan, sign-in link and usage records from the server. Spend rows and billing or ad-reward rows are kept without your account ID, relabelled as deleted, and the per-device counters and hashed IP used for the new-install cap stay. Shared product-query counters are anonymous totals with no link to you, so they cannot be deleted with an account. Conversations on this phone stay until you clear them.':
-    'Kriko hizmetiyle bu telefon ilk kullanımda anonim bir hesap alır. Planı, aylık hakkı ve kullanım sayıları Kriko’nun sunucusunda tutulur. Google ile oturum açarsan sunucu yalnızca hangi sağlayıcıyı kullandığını ve o sağlayıcıdaki hesap kimliğinin karma (hash) biçimini saklar; böylece aynı kontroller başka bir cihazda da seninle olur. E-posta adresin, adın ve fotoğrafın saklanmaz. Ayarlar’daki “Hesabı sil”, planı, oturum bağlantısını ve kullanım kayıtlarını sunucudan kaldırır. Harcama satırları ile faturalama ve reklam ödülü satırları hesap kimliğin olmadan, silinmiş olarak yeniden etiketlenerek tutulur; cihaz başına sayaçlar ve yeni kurulum sınırı için kullanılan karma IP kalır. Paylaşılan ürün araması sayaçları sana bağlanmayan anonim toplamlardır, bu yüzden hesapla birlikte silinemez. Bu telefondaki sohbetler sen temizleyene kadar kalır.',
+  'With the Kriko service, this phone gets an anonymous account on first use. Its plan, monthly allowance and usage counts live on Kriko’s server. If you sign in with Google, the server stores only which provider you used and a hashed form of that provider’s account ID, so the same checks follow you to another device. Your email address, name and photo are not stored. Delete account in Settings removes the plan, sign-in link and usage records from the server. Spend and billing rows are kept without your account ID, relabelled as deleted, and the per-device counters and hashed IP used for the new-install cap stay. Shared product-query counters are anonymous totals with no link to you, so they cannot be deleted with an account. Conversations on this phone stay until you clear them.':
+    'Kriko hizmetiyle bu telefon ilk kullanımda anonim bir hesap alır. Planı, aylık hakkı ve kullanım sayıları Kriko’nun sunucusunda tutulur. Google ile oturum açarsan sunucu yalnızca hangi sağlayıcıyı kullandığını ve o sağlayıcıdaki hesap kimliğinin karma (hash) biçimini saklar; böylece aynı kontroller başka bir cihazda da seninle olur. E-posta adresin, adın ve fotoğrafın saklanmaz. Ayarlar’daki “Hesabı sil”, planı, oturum bağlantısını ve kullanım kayıtlarını sunucudan kaldırır. Harcama ve faturalama satırları hesap kimliğin olmadan, silinmiş olarak yeniden etiketlenerek tutulur; cihaz başına sayaçlar ve yeni kurulum sınırı için kullanılan karma IP kalır. Paylaşılan ürün araması sayaçları sana bağlanmayan anonim toplamlardır, bu yüzden hesapla birlikte silinemez. Bu telefondaki sohbetler sen temizleyene kadar kalır.',
   Purchases: 'Satın alımlar',
   'Plus and Pro are sold through Google Play and managed by RevenueCat. Google Play handles payment; Kriko never sees your card. RevenueCat receives your anonymous Kriko account ID and the purchase receipt, and tells Kriko’s server which plan is active. Cancel or manage a subscription in the Play Store.':
     'Plus ve Pro, Google Play üzerinden satılır ve RevenueCat ile yönetilir. Ödemeyi Google Play alır; Kriko kartını hiç görmez. RevenueCat anonim Kriko hesap kimliğini ve satın alma makbuzunu alır ve Kriko sunucusuna hangi planın etkin olduğunu bildirir. Aboneliği Play Store’dan iptal edebilir veya yönetebilirsin.',
-  Ads: 'Reklamlar',
   'Product improvement': 'Ürün geliştirme',
   'Kriko offers two optional sharing choices, both off until you turn them on in Settings. Share anonymous usage records what happened in a turn — which path answered, timings, error codes — never your questions. Share questions and answers also records the text of a question and its answer, so answer quality can be reviewed. Records carry no account, device or turn identifiers, and emails, phone numbers, card-like numbers and similar personal data are masked before storage. Turning a choice off deletes what was shared with it from the server at once; records are removed within about thirteen months.':
     'Kriko, ikisi de sen Ayarlar’dan açana kadar kapalı olan iki isteğe bağlı paylaşım seçeneği sunar. Anonim kullanımı paylaş, bir turda ne olduğunu — hangi yolun yanıtladığını, süreleri, hata kodlarını — kaydeder; sorularını asla kaydetmez. Soru ve yanıtları paylaş ayrıca bir sorunun ve yanıtının metnini kaydeder, böylece yanıt kalitesi incelenebilir. Kayıtlarda hesap, cihaz veya tur kimliği bulunmaz; e-postalar, telefon numaraları, karta benzeyen numaralar ve benzeri kişisel veriler saklanmadan önce maskelenir. Bir seçimi kapatmak, onunla paylaşılmış olanları sunucudan anında siler; kayıtlar yaklaşık on üç ay içinde kaldırılır.',
@@ -809,8 +788,6 @@ export const translations: Record<string, string> = {
   'Share questions and answers': 'Soru ve yanıtları paylaş',
   'Save choices': 'Seçimleri kaydet',
   'The choice was not saved': 'Seçim kaydedilmedi',
-  'On the free plan, Kriko may show one clearly labelled ad under a finished answer, and you can choose to watch a rewarded ad for one more check. Ads come from Google AdMob. Where the law requires it, Google’s consent form (UMP) asks before any ad loads, and you can change that choice later under Ad privacy choices in Settings. AdMob processes device and ad data under Google’s terms. For a rewarded ad, AdMob tells Kriko’s server your anonymous account ID so the check can be added. Plus and Pro show no ads.':
-    'Ücretsiz planda Kriko, tamamlanmış bir yanıtın altında açıkça etiketlenmiş tek bir reklam gösterebilir; bir kontrol daha almak için ödüllü reklam izlemeyi de seçebilirsin. Reklamlar Google AdMob’dan gelir. Yasanın gerektirdiği yerlerde Google’ın onay formu (UMP) herhangi bir reklam yüklenmeden önce sorar; bu seçimi daha sonra Ayarlar’daki Reklam gizliliği seçenekleri bölümünden değiştirebilirsin. AdMob cihaz ve reklam verilerini Google’ın koşulları altında işler. Ödüllü reklamda AdMob, kontrolün eklenebilmesi için Kriko sunucusuna anonim hesap kimliğini bildirir. Plus ve Pro’da reklam yoktur.',
   'kriko agent · access': 'kriko ajan · erişim',
   Unlocked: 'Erişim açık',
   Locked: 'Erişim kilitli',
@@ -1180,7 +1157,6 @@ export const translations: Record<string, string> = {
   'Check reviews': 'Yorumlara bak',
   'Alternatives': 'Alternatifler',
   'Seller': 'Satıcı',
-  'Watch ad': 'Reklam izle',
   'Check deal': 'Fiyatı kontrol et',
   'Add products': 'Ürün ekle',
   'Ask': 'Sor',
@@ -1863,10 +1839,6 @@ const patterns: readonly (readonly [RegExp, Replacement])[] = [
   [/^(\d+) left$/, '$1 kaldı'],
   /* The hosted account's allowance and usage. */
   [/^(\d+) of (\d+)$/, '$1 / $2'],
-  [/^\+(\d+) bonus checks? from ads$/, 'Reklamlardan +$1 ek kontrol'],
-  [/^Watch ads for 1 more check \((\d+) of (\d+)\)$/, '1 kontrol daha için reklam izle ($1 / $2)'],
-  [/^Ad counted: (\d+) of (\d+) toward 1 more check\.$/, 'Reklam sayıldı: 1 kontrol daha için $1 / $2.'],
-  [/^(\d+) ads earn 1 bonus check$/, '$1 reklam 1 ek kontrol kazandırır'],
   [/^(\d+) checks? · (\d+) quick$/, '$1 kontrol · $2 hızlı'],
   [/^Signed in with (.+)$/, '$1 ile oturum açıldı'],
   [/^· (.+)$/, '· $1'],

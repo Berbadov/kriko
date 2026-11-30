@@ -36,7 +36,7 @@ Arama ayrı seçilir: varsayılan Kriko ya da kendi arama API anahtarın.
 
 GİZLİLİK
 
-Ayarların, geçmişin, izlediğin fiyatlar ve fişlerin bu tarayıcıda kalır. Dışarıya yalnızca bir kontrolün gönderdikleri çıkar: seçtiğin yapay zekâ ve arama sağlayıcısı. Açık sayfada ürünü tanımak cihazda yapılır: ağ isteği gitmez, sayfa metni ya da adresi kaydedilmez. Kullanım verisi varsayılan olarak kapalıdır. Alışveriş yaptığın sayfalarda reklam çıkmaz; ücretsiz planda panelin içinde küçük, etiketli bir reklam gösterilir, bazı mağaza bağlantıları ise komisyon getirebilir (panelde belirtilir).
+Ayarların, geçmişin, izlediğin fiyatlar ve fişlerin bu tarayıcıda kalır. Dışarıya yalnızca bir kontrolün gönderdikleri çıkar: seçtiğin yapay zekâ ve arama sağlayıcısı. Açık sayfada ürünü tanımak cihazda yapılır: ağ isteği gitmez, sayfa metni ya da adresi kaydedilmez. Kullanım verisi varsayılan olarak kapalıdır. Bazı mağaza bağlantıları komisyon getirebilir (panelde belirtilir).
 
 PLANLAR
 

@@ -31,7 +31,7 @@ const baseSettings = {
   own: { provider: 'openai', apiKey: 'sk-test', model: 'gpt-5-mini', baseUrl: '' },
   search: { provider: 'brave', apiKey: 'brave-test', backup: 'kriko', backupApiKey: '' },
   nudge: { global: true, sitesOff: [], anySite: false },
-  notifications: false, telemetry: { usage: false, content: false }, ads: { publisherId: '' },
+  notifications: false, telemetry: { usage: false, content: false },
 };
 
 async function run(channel, name, dist) {

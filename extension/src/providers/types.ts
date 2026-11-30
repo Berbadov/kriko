@@ -122,11 +122,6 @@ export interface AiSettings {
   agent: AgentSettings;
 }
 
-export interface SponsorContext {
-  category: string;
-  brands: string[];
-}
-
 export interface Settings extends AiSettings {
   firstRun: boolean;
   language: 'en' | 'tr';
