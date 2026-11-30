@@ -15,6 +15,7 @@ declare module '*/native-host/runner.mjs' {
   export const DEFAULT_TIMEOUT_MS: number;
   export const MAX_OUTPUT_BYTES: number;
   export function isAllowedAgent(agent: string): boolean;
+  export function explain(agent: string, error: string): string;
   export function binaryFor(agent: string): string;
   export function allowedCommands(agent: string): readonly string[];
   export function buildRun(agent: string, request: { prompt: string; system: string; model: string }): { command: string; args: string[]; stdin: string };
@@ -63,7 +64,16 @@ declare module '*/native-host/server.mjs' {
 }
 
 declare module '*/native-host/installers.mjs' {
-  export function manifestFor(browser: string, options: { hostName?: string; origin: string; path: string }): Record<string, any>;
-  export function manifestDirs(os: string, browser: string, home?: string): string[];
-  export function installCommand(options: { here: string; port: number; os?: string }): string;
+  export const STORE_EXTENSION_IDS: string[];
+  export const GECKO_ID: string;
+  export const HOST_FILES: string[];
+  export function isExtensionId(id: unknown): boolean;
+  export function manifestFor(browser: string, options: { origins: string[]; path: string }): Record<string, any>;
+  export function planInstall(options: { os: string; home: string; node: string; extensionIds?: string[]; previous?: unknown }): {
+    dir: string;
+    origins: string[];
+    files: Array<{ path: string; text: string; mode?: number }>;
+    registry: Array<{ key: string; value: string }>;
+  };
+  export function planUninstall(options: { os: string; home: string }): { dir: string; files: string[]; registry: string[] };
 }

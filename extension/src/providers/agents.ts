@@ -189,43 +189,6 @@ export function agentComplete(apis: BrowserApis, settings: { id: AgentId; model:
   };
 }
 
-export interface ConnectInfo {
-  platform: 'windows' | 'mac' | 'linux';
-  update: boolean;
-}
-
-export async function fetchConnectScript(apis: BrowserApis, info: ConnectInfo): Promise<string> {
-  const send = apis.runtime?.sendMessage;
-  if (!send) throw new Error('This browser cannot build the installer.');
-  const reply = await (send as (message: unknown) => Promise<unknown>).call(apis.runtime, { type: 'agents:connect-script', ...info }).catch((error: unknown) => ({
-    ok: false as const,
-    error: error instanceof Error ? error.message : 'The installer could not be built.',
-  })) as { ok: boolean; script?: string; error?: string };
-  if (!reply.ok || typeof reply.script !== 'string' || !reply.script) throw new Error(reply.error ?? 'The installer could not be built.');
-  return reply.script;
-}
-
-export function platformOf(): ConnectInfo['platform'] {
-  const agent = navigator.userAgent;
-  const platform = (navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform ?? navigator.platform ?? '';
-  if (/Win/i.test(platform) || /Windows/i.test(agent)) return 'windows';
-  if (/Mac/i.test(platform) || /Mac OS X/i.test(agent)) return 'mac';
-  return 'linux';
-}
-
-export function downloadText(name: string, text: string, type: 'text/plain' | 'application/octet-stream' = 'text/plain'): void {
-  const blob = new Blob([text], { type });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  anchor.rel = 'noopener';
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
 export function agentNotesOf(agents: readonly AgentInfo[]): AgentInfo[] {
   return AGENT_IDS.map((id) => agents.find((item) => item.agent === id) ?? { agent: id, found: false, version: '' });
 }

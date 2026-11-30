@@ -845,7 +845,7 @@ html[data-transparency='glass'] body {
 .setup-code {
   display: block; padding: 10px 12px; border-radius: 10px; background: var(--inset);
   border: 1px solid var(--edge-soft); font: 500 14px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
-  color: var(--ink); overflow-x: auto; user-select: all; max-width: 100%;
+  color: var(--ink); overflow-x: auto; user-select: all; max-width: 100%; overflow-wrap: anywhere;
 }
 
 .section-title { font: 700 19px/1.25 var(--font-sans); letter-spacing: -0.02em; overflow-wrap: anywhere; }

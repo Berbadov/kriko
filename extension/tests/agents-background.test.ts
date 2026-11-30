@@ -1,16 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { answerAgentMessage, buildConnectScript, detectThroughHost, installAgentHandlers, ownContext, runThroughHost, type BackgroundApis } from '../src/agents/background';
+import { answerAgentMessage, detectThroughHost, disconnectReason, installAgentHandlers, ownContext, runThroughHost, type BackgroundApis } from '../src/agents/background';
 import { AGENTS_CHANNEL } from '../src/lib/agents-protocol';
-import { payloadOf } from './installer-payload';
 
-const SOURCES = [{ name: 'protocol.mjs', text: 'export const PROTOCOL = 1;\n' }];
-
-const ID = 'cnhgkpfoobarbazfakepatternabcde';
 const EXTENSION_ID = 'cnhgkcpppfgemmlbjldfnjmaniojengl';
-const GECKO = 'kriko@kriko.cc';
-
-const decode = (script: string) => JSON.parse(Buffer.from(payloadOf(script).replace(/\s/g, ''), 'base64').toString('utf8')) as { extensionId: string };
 
 type Listener = (value: unknown) => void;
 
@@ -94,28 +87,27 @@ describe('background agent routing', () => {
     expect(await run).toMatchObject({ state: 'not-installed' });
   });
 
-  it('answers the detect and connect-script messages, and refuses strangers', async () => {
-    const native = host((send) => send({ type: 'list', ok: true, agents: [] }));
-    const runtime = apis(() => native.port);
-    expect(await answerAgentMessage(runtime, { type: 'agents:detect' }, sender, GECKO, SOURCES)).toEqual({ state: 'ok', agents: [] });
-    const refused = await answerAgentMessage(runtime, { type: 'agents:detect' }, { id: 'other', url: 'https://evil.example' }, GECKO, SOURCES);
-    expect(refused).toMatchObject({ state: 'not-installed' });
-    expect(await answerAgentMessage(runtime, { type: 'agents:ping' }, sender, GECKO, SOURCES)).toBeUndefined();
-    const script = await answerAgentMessage(runtime, { type: 'agents:connect-script', platform: 'windows', update: true }, sender, GECKO, SOURCES);
-    expect(script).toMatchObject({ ok: true });
-    expect(String((script as { script: string }).script)).toContain('@echo off');
+  it('says nothing extra when the host was never installed, and names a blocked copy', () => {
+    const scope = globalThis as { chrome?: unknown };
+    const previous = scope.chrome;
+    try {
+      scope.chrome = { runtime: { lastError: { message: 'Specified native messaging host not found.' } } };
+      expect(disconnectReason()).toBe('');
+      scope.chrome = { runtime: { lastError: { message: 'Access to the specified native messaging host is forbidden.' } } };
+      expect(disconnectReason()).toContain('does not allow this copy');
+    } finally {
+      scope.chrome = previous;
+    }
   });
 
-  it('builds the installer with the runtime id and rejects bad input', () => {
-    const built = buildConnectScript(apis(undefined), { platform: 'mac' }, GECKO, SOURCES);
-    expect(built.ok && decode(built.script).extensionId).toBe(EXTENSION_ID);
-    const windows = buildConnectScript(apis(undefined), { platform: 'windows' }, GECKO, SOURCES);
-    expect(windows.ok && decode(windows.script).extensionId).toBe(EXTENSION_ID);
-    expect(buildConnectScript(apis(undefined), { platform: 'beos' }, GECKO, SOURCES)).toEqual({ ok: false, error: 'Unknown platform.' });
-    expect(buildConnectScript(apis(undefined), { platform: 'linux' }, 'not an id', SOURCES)).toMatchObject({ ok: false });
-    const noId = { connectNative: undefined, runtime: { getURL: (path: string) => path, onConnect: { addListener: () => undefined } } } as unknown as BackgroundApis;
-    expect(buildConnectScript(noId, { platform: 'linux' }, GECKO, SOURCES)).toEqual({ ok: false, error: 'The extension id is missing.' });
-    expect(ID).not.toBe(EXTENSION_ID);
+  it('answers the detect message, and refuses strangers', async () => {
+    const native = host((send) => send({ type: 'list', ok: true, agents: [] }));
+    const runtime = apis(() => native.port);
+    expect(await answerAgentMessage(runtime, { type: 'agents:detect' }, sender)).toEqual({ state: 'ok', agents: [] });
+    const refused = await answerAgentMessage(runtime, { type: 'agents:detect' }, { id: 'other', url: 'https://evil.example' });
+    expect(refused).toMatchObject({ state: 'not-installed' });
+    expect(await answerAgentMessage(runtime, { type: 'agents:ping' }, sender)).toBeUndefined();
+    expect(await answerAgentMessage(runtime, { type: 'agents:connect-script', platform: 'windows' }, sender)).toBeUndefined();
   });
 });
 

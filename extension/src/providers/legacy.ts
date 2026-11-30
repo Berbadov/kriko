@@ -34,7 +34,7 @@ export async function runOnNativeHost(
   try {
     port = apis.connectNative(NATIVE_HOST_NAME);
   } catch {
-    return { ok: false, reason: 'not-installed', error: `The Kriko agent host (${NATIVE_HOST_NAME}) is not installed. Click Connect agents in Settings → Agents.` };
+    return { ok: false, reason: 'not-installed', error: `The Kriko agent host (${NATIVE_HOST_NAME}) is not installed. Run the setup command in Settings → Agents.` };
   }
   const id = crypto.randomUUID();
   const timeoutMs = request.timeoutMs ?? 180_000;

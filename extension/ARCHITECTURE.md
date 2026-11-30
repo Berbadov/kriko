@@ -169,8 +169,8 @@ there.
 ## Agent bridge and Magnet sign-in
 
 **Local agents.** `native-host/` is a Node bridge the browser starts as a native
-messaging host named `cc.kriko.agents`, described by a manifest the installers
-write. `protocol.mjs` is the whole contract: one JSON object per message, `ping`,
+messaging host named `cc.kriko.agents`, described by a manifest `cli.mjs install`
+writes. `protocol.mjs` is the whole contract: one JSON object per message, `ping`,
 `list`, `run`, `cancel`; the agent id is one of `claude`, `codex`, `vibe`; a
 prompt is at most 60,000 characters and a message at most 1 MiB. `runner.mjs`
 spawns only those three binaries, with the flags that remove their tools,
@@ -178,8 +178,8 @@ nothing else on the PATH is runnable, and the output is capped at 4 MiB and a
 default 180 s. `server.mjs` serves the same handler over
 `http://127.0.0.1:8787/v1/{ping,pair,run}` for a browser that cannot load the
 host, gated by a token in `~/.kriko/agents.token` and the paired origins.
-`cli.mjs` is the only interface: `detect`, `install`, `pair <id>`, `serve`,
-`native`, `ping`.
+`cli.mjs` is the only interface: `install`, `uninstall`, `status`, `pair <id>`,
+`serve`, `native`, `ping`.
 
 In the extension, `src/providers/agent.ts` holds the ids, labels, the host name
 and the web sites; `src/providers/agents.ts` is the adapter. It tries
@@ -246,9 +246,8 @@ extension/
   src/
     ads/                     affiliate links; isolated from the engine
     agents/
-      background.ts          native messaging port: detect, run, connect script
-      installer.ts           one self-contained installer per OS
-      bundled.ts             the host sources as ?raw strings
+      background.ts          native messaging port: detect, run
+      install.ts             the npx setup command for the released host package
     catalog/                 lazy category loader + search over the bundled index
     compare/                 pure window plan + payload
     engine-bridge/
@@ -304,12 +303,13 @@ extension/
     dev/                     the optional personal seed build guard
     ui/                      spec-board surfaces, Figtree/Newsreader, palette tokens
   native-host/
-    cli.mjs                  detect | install | pair <id> | serve | native | ping
+    package.json             the kriko-agent-host package (bin: cli.mjs)
+    cli.mjs                  install | uninstall | status | pair <id> | serve | native | ping
     protocol.mjs             the message contract, agent ids, size limits
     runner.mjs               the three allowlisted binaries, read-only flags, output caps
     server.mjs               127.0.0.1 HTTP bridge with a bearer token
     native.mjs               one native message in, one line out
-    installers.mjs           manifest paths and the pairing command per OS
+    installers.mjs           install/uninstall plan: files, manifests, registry keys per OS
 ```
 
 ## Storage schema
@@ -394,14 +394,19 @@ file writes disabled per agent (`claude --tools ""`, `codex -s read-only`,
 `vibe --agent ask --disabled-tools ...`), a timeout, and a 4 MB output cap. The
 prompt is the only variable and goes on stdin or as a single `-` marker.
 
-Install: Settings builds one self-contained installer in the browser
-(`src/agents/installer.ts`, host sources bundled via `?raw` in
-`src/agents/bundled.ts`) with the extension id and the Firefox id embedded:
-`kriko-connect.cmd` (Windows, per-user HKCU keys for Chrome, Edge, Brave,
-Chromium and Vivaldi), `.command` (macOS) or `.sh` (Linux, per-user
-`NativeMessagingHosts` folders). Manifests pin `allowed_origins` to
-`chrome-extension://<id>/`. The background service worker (`src/agents/background.ts`)
-owns `connectNative`, answers `agents:detect` and `agents:connect-script` and
+Install: Settings shows one command (`src/agents/install.ts`):
+`npx <release tgz> install`, with `--extension-id <id>` added only for a build
+whose id is not the store id. The tarball is packed by
+`.github/workflows/agent-host.yml` on an `agent-host-v*` tag, so what runs is the
+tagged source; bump `native-host/package.json` and `HOST_VERSION` together (a
+test checks it). `cli.mjs install` copies the host to `~/.kriko/agent-host`,
+writes a launcher pinned to the running Node, and registers the manifest per
+user: HKCU keys for Chrome, Edge, Brave, Chromium, Vivaldi and Firefox on
+Windows, `NativeMessagingHosts` folders on macOS and Linux. `allowed_origins`
+holds the store id, ids from earlier installs and any `--extension-id`; no
+wildcard. Nothing is downloaded by the extension and no script is generated in
+the browser. The background service worker (`src/agents/background.ts`)
+owns `connectNative`, answers `agents:detect` and
 accepts the `kriko-agent-host` port only from the extension's own pages. The
 HTTP bridge (`cli.mjs pair`/`serve`, token) is an optional advanced fallback, not
 part of the normal flow.

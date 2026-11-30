@@ -30,7 +30,7 @@ YOUR AI, YOUR CHOICE
 • Kriko free: no account needed to start, with a free monthly allowance. Optional Google sign-in shares the plan you bought in the Kriko phone app.
 • Your own API key: use an AI account you already pay for, or a model running on your own computer. The key stays in your browser and goes only to that provider.
 • Chrome's built-in AI: answers on your device, Chrome only.
-• Coding agents you already have on your computer, through a one-click helper you install yourself; they answer in read-only mode.
+• Coding agents you already have on your computer, through a small open-source helper you install yourself with one terminal command; they answer in read-only mode.
 
 Search is separate: Kriko by default, or your own search API key.
 

@@ -1,4 +1,3 @@
-import { buildInstaller, isValidExtensionId, isValidGeckoId, type HostSource, type InstallPlatform } from './installer';
 import { AGENTS_CHANNEL, type AgentInfo, type AgentsPortCommand, type AgentsPortEvent, type DetectReply } from '../lib/agents-protocol';
 import { AGENT_IDS, NATIVE_HOST_NAME } from '../providers/agent';
 import { nativeMessageOf } from '../providers/legacy';
@@ -72,6 +71,13 @@ interface HostPort {
   onDisconnect: { addListener(listener: () => void): void };
 }
 
+export function disconnectReason(): string {
+  const message = (globalThis as { chrome?: { runtime?: { lastError?: { message?: string } } } }).chrome?.runtime?.lastError?.message ?? '';
+  if (/not found/i.test(message)) return '';
+  if (/forbidden/i.test(message)) return 'The helper is installed but does not allow this copy of Kriko yet. Run the command above again.';
+  return 'The agent host closed the connection. Run the command above again.';
+}
+
 export async function detectThroughHost(apis: BackgroundApis): Promise<DetectReply> {
   if (!apis.connectNative && !apis.connect && !BROWSERS.chrome?.runtime?.connectNative && !BROWSERS.browser?.runtime?.connectNative) {
     return { state: 'not-installed', error: 'This browser has no native messaging.' };
@@ -98,7 +104,7 @@ export async function detectThroughHost(apis: BackgroundApis): Promise<DetectRep
       resolve(reply);
     };
     const timer = setTimeout(() => finish({ state: 'not-installed', error: 'The agent host did not answer in time.' }), 20_000);
-    host.onDisconnect.addListener(() => finish({ state: 'not-installed', error: 'The agent host closed the connection. Re-run the installer in Settings → Agents.' }));
+    host.onDisconnect.addListener(() => finish({ state: 'not-installed', error: disconnectReason() }));
     host.onMessage.addListener((raw) => {
       const message = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
       if (message.type === 'list' && Array.isArray(message.agents)) {
@@ -128,7 +134,7 @@ export function runThroughHost(apis: BackgroundApis, port: RuntimePortLike, raw:
   try {
     host = connectHost(apis)!;
   } catch {
-    port.postMessage({ id: request.id, kind: 'result', ok: false, reason: 'not-installed', text: 'The Kriko agent host is not installed. Click Connect agents in Settings → Agents.' });
+    port.postMessage({ id: request.id, kind: 'result', ok: false, reason: 'not-installed', text: 'The Kriko agent host is not installed. Run the setup command in Settings → Agents.' });
     return;
   }
   const wireId = `${request.id.slice(0, 30)}-${crypto.randomUUID().slice(0, 8)}`.replace(/[^A-Za-z0-9._-]/g, '');
@@ -168,7 +174,7 @@ export function runThroughHost(apis: BackgroundApis, port: RuntimePortLike, raw:
     }
     finish({ id: runId, kind: 'result', ok: false, text: 'The agent took too long and was stopped.' });
   }, timeoutMs + 5000);
-  host.onDisconnect.addListener(() => finish({ id: runId, kind: 'result', ok: false, reason: 'not-installed', text: 'The agent host stopped. Re-run the installer in Settings → Agents.' }));
+  host.onDisconnect.addListener(() => finish({ id: runId, kind: 'result', ok: false, reason: 'not-installed', text: 'The agent host stopped. Run the setup command in Settings → Agents again.' }));
   host.onMessage.addListener((message) => {
     const value = message && typeof message === 'object' ? (message as Record<string, unknown>) : {};
     if (value.id !== wireId) return;
@@ -211,20 +217,6 @@ export function runThroughHost(apis: BackgroundApis, port: RuntimePortLike, raw:
   }
 }
 
-export function buildConnectScript(apis: BackgroundApis, raw: unknown, geckoId: string, sources: readonly HostSource[]): { ok: true; script: string } | { ok: false; error: string } {
-  const request = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-  const id = apis.runtime.id ?? '';
-  const platform = request.platform as InstallPlatform;
-  if (!isValidExtensionId(id)) return { ok: false, error: 'The extension id is missing.' };
-  if (!['windows', 'mac', 'linux'].includes(platform)) return { ok: false, error: 'Unknown platform.' };
-  if (!isValidGeckoId(geckoId)) return { ok: false, error: 'The Firefox add-on id is missing from the manifest.' };
-  try {
-    return { ok: true, script: buildInstaller({ extensionId: id, geckoId, platform, update: request.update === true, sources }) };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'The installer could not be built.' };
-  }
-}
-
 export function installAgentHandlers(apis: BackgroundApis): void {
   apis.runtime.onConnect.addListener((port, sender) => {
     if (port?.name !== AGENTS_CHANNEL) return;
@@ -237,11 +229,9 @@ export function installAgentHandlers(apis: BackgroundApis): void {
   });
 }
 
-export async function answerAgentMessage(apis: BackgroundApis, raw: unknown, sender: SenderLike | undefined, geckoId: string, sources: readonly HostSource[]): Promise<unknown> {
+export async function answerAgentMessage(apis: BackgroundApis, raw: unknown, sender: SenderLike | undefined): Promise<unknown> {
   const message = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-  if (message.type !== 'agents:detect' && message.type !== 'agents:connect-script') return undefined;
+  if (message.type !== 'agents:detect') return undefined;
   if (!ownContext(apis, sender)) return { ok: false, state: 'not-installed', error: 'Only Kriko can ask for the agent host.' };
-  if (message.type === 'agents:connect-script') return buildConnectScript(apis, message, geckoId, sources);
-  if (message.type === 'agents:detect') return detectThroughHost(apis);
-  return undefined;
+  return detectThroughHost(apis);
 }

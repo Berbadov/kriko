@@ -1,0 +1,27 @@
+{
+  "name": "kriko-agent-host",
+  "version": "1.0.0",
+  "description": "Lets the Kriko browser extension ask an AI agent installed on this computer (Claude Code, Codex CLI, Mistral Vibe).",
+  "type": "module",
+  "bin": {
+    "kriko-agent-host": "cli.mjs"
+  },
+  "files": [
+    "cli.mjs",
+    "installers.mjs",
+    "kriko-agent-host.mjs",
+    "native.mjs",
+    "protocol.mjs",
+    "runner.mjs",
+    "server.mjs"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Berbadov/kriko.git",
+    "directory": "extension/native-host"
+  }
+}
