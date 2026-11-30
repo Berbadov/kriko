@@ -31,7 +31,7 @@ answer route under **Settings → AI source**.
 | **Chrome's built-in AI** | Chrome with the Prompt API; no key | The model runs on your device. Search still goes to Kriko or your search key. |
 | **Installed agent** | Claude Code, Codex CLI or Mistral Vibe, plus Node 20+ | A local helper runs the agent on your machine with its tools disabled. |
 | **Your own key** | A key from a supported provider | The key stays in the browser and goes only to that provider's endpoint. |
-| **Kriko hosted** | Nothing | The question, the product and fetched evidence go to `api.kriko.cc`, against a free daily budget. |
+| **Kriko hosted** | Nothing | The question, the product and fetched evidence go to `api.kriko.cc`, against a free monthly allowance. |
 
 ### Local model
 
