@@ -1,5 +1,7 @@
 # Kriko
 
+![Kriko: know what goes wrong with a product before you buy it](extension/store/marquee-1400x560.png)
+
 Kriko is a browser extension that answers one question about the product in the
 tab you are looking at: **what is known to go wrong with this exact one**. It
 reads the listing, searches the open web for reports, and puts a numbered source
@@ -9,6 +11,13 @@ side panel, in English and Turkish.
 
 [Install for Chrome](https://chromewebstore.google.com/detail/bdifnaggafjokndlpjgmlfappcoehdjb) ·
 [kriko.cc](https://kriko.cc) · [Privacy policy](https://kriko.cc/privacy/)
+
+<p>
+  <img src="extension/store/screenshot-1.png" width="49%" alt="A finished check with numbered sources beside each finding, in the floating panel over a product page">
+  <img src="extension/store/screenshot-4.png" width="49%" alt="Compare: three products side by side with a verdict">
+  <img src="extension/store/screenshot-2.png" width="49%" alt="Price tracking with change percentages and the 90-day low">
+  <img src="extension/store/screenshot-3.png" width="49%" alt="The K button beside product names on a listing page">
+</p>
 
 ## Install
 
@@ -50,6 +59,8 @@ to list what the server has loaded. The `http://127.0.0.1/*` permission is asked
 for when you choose the local route, not at install.
 
 ### Installed coding agents
+
+<img src="extension/store/screenshot-5.png" width="640" alt="AI source settings: Claude Code, Codex CLI and Mistral Vibe detected on this computer">
 
 **Settings → AI source → Answer route → Agent on this computer** shows one
 command. Run it once in a terminal; it needs Node.js 20 or newer and no admin
