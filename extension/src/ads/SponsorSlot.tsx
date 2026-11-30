@@ -1,44 +1,95 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { SponsorContext } from '../providers/types';
 import { sponsorEligible } from './eligibility';
 import { fetchSponsor, type SponsorAd } from './provider';
+import { Icon } from '../ui/Icon';
 
+export const ETHICALADS_ATTRIBUTION = 'https://www.ethicalads.io/advertisers/?ref=kriko';
+
+/**
+ * The free plan's ad slot, served through the Kriko gateway. Paid plans,
+ * own-key and local routes pass `enabled: false`; a session token and the
+ * free plan are checked here again so the slot can never render for them.
+ */
 export function SponsorSlot(props: {
-  publisherId: string;
+  gateway: string;
+  token: string;
+  plan: string;
   enabled: boolean;
   context: SponsorContext | null;
   language: 'en' | 'tr';
-  keywords?: string[];
 }) {
+  const tr = props.language === 'tr';
   const [ad, setAd] = useState<SponsorAd | null>(null);
+  const cardRef = useRef<HTMLElement | null>(null);
+  const counted = useRef(false);
+  const allowed = props.enabled && props.plan === 'free' && Boolean(props.token) && Boolean(props.context);
+
   useEffect(() => {
-    if (!props.enabled || !props.publisherId || !props.context) {
+    counted.current = false;
+    if (!allowed || !props.context) {
       setAd(null);
       return;
     }
+    const keywords = props.context.category ? [props.context.category] : [];
     const controller = new AbortController();
-    void fetchSponsor(props.publisherId, props.keywords ?? [], controller.signal).then((next) => {
+    void fetchSponsor(props.gateway, props.token, keywords, props.language, controller.signal).then((next) => {
       if (!controller.signal.aborted) setAd(next);
     });
     return () => controller.abort();
-  }, [props.enabled, props.publisherId, props.context, props.keywords]);
+  }, [allowed, props.gateway, props.token, props.plan, props.context, props.language]);
 
-  if (!props.enabled || !props.publisherId || !props.context || !ad || !sponsorEligible(ad, props.context)) {
+  useEffect(() => {
+    const node = cardRef.current;
+    if (!node || !ad) return;
+    let timer: number | undefined;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+          if (timer === undefined) {
+            timer = window.setTimeout(() => {
+              if (!counted.current) {
+                counted.current = true;
+                new Image().src = ad.viewUrl;
+              }
+            }, 1000);
+          }
+        } else if (timer !== undefined) {
+          window.clearTimeout(timer);
+          timer = undefined;
+        }
+      }
+    }, { threshold: [0.5] });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [ad]);
+
+  if (!allowed || !props.context || !ad || !sponsorEligible(ad, props.context)) {
     return null;
   }
   return (
-    <aside className="sponsor" aria-label={props.language === 'tr' ? 'Sponsor' : 'Sponsor'}>
+    <aside className="sponsor" ref={cardRef} aria-label={tr ? 'Reklam' : 'Advertisement'}>
       <div className="sponsor-head">
-        <span>{props.language === 'tr' ? 'Sponsor' : 'Sponsor'}</span>
-        <span aria-hidden="true">↗</span>
+        <span className="sponsor-tag">{tr ? 'Reklam' : 'Ad'}</span>
+        <a className="sponsor-by" href={ETHICALADS_ATTRIBUTION} target="_blank" rel="noopener noreferrer sponsored">
+          {tr ? 'EthicalAds reklamı' : 'Ads by EthicalAds'}
+          <Icon name="share" size={10} />
+        </a>
       </div>
-      <a className="sponsor-body" href={ad.url} target="_blank" rel="noopener noreferrer sponsored">
+      <a className="sponsor-body" href={ad.link} target="_blank" rel="noopener noreferrer sponsored">
         <span className="grow stack" style={{ gap: 2 }}>
-          <span className="sponsor-title">{ad.text.split('\n')[0]}</span>
-          {ad.text.includes('\n') && <span className="sponsor-text">{ad.text.split('\n').slice(1).join(' ')}</span>}
+          <span className="sponsor-title">{ad.headline}</span>
+          {ad.content && <span className="sponsor-text">{ad.content}</span>}
+          <span className="sponsor-meta">
+            {ad.cta && <span className="sponsor-cta">{ad.cta}</span>}
+            {ad.linkDomain && <span className="sponsor-domain">{ad.linkDomain}</span>}
+            <Icon name="share" size={12} className="sponsor-go" />
+          </span>
         </span>
-        <span className="sponsor-go" aria-hidden="true">↗</span>
       </a>
     </aside>
   );

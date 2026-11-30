@@ -1,18 +1,20 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { sponsorEligible } from '../src/ads/eligibility';
 import { fetchSponsor } from '../src/ads/provider';
 import { normalizeSettings } from '../src/storage/settings';
 
-const ad = (text: string, extra: Partial<{ campaign: string; keywords: string[] }> = {}) => ({
+const ad = (headline: string, extra: Partial<{ content: string; cta: string; campaignType: string; link: string; linkDomain: string }> = {}) => ({
   id: '1',
-  text,
-  url: 'https://ads.example/click',
-  image: '',
-  campaign: extra.campaign ?? '',
-  keywords: extra.keywords ?? [],
+  headline,
+  content: extra.content ?? '',
+  cta: extra.cta ?? '',
+  link: extra.link ?? 'https://server.ethicalads.io/click/1',
+  linkDomain: extra.linkDomain ?? 'ethicalads.io',
+  viewUrl: 'https://server.ethicalads.io/proxy/view/1',
+  campaignType: extra.campaignType ?? 'paid',
 });
 
 describe('sponsor eligibility', () => {
@@ -35,12 +37,73 @@ describe('sponsor eligibility', () => {
   });
 });
 
-describe('publisher id', () => {
-  it('renders nothing and makes no request while the id is empty', async () => {
+describe('sponsor gateway', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('makes no request without a session token', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    expect(await fetchSponsor('', ['phones'])).toBeNull();
+    expect(await fetchSponsor('https://api.kriko.cc', '', ['smartphones'], 'en')).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('posts the keywords and language to the gateway and maps the ad', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      calls.push({ url: String(input), init });
+      return new Response(JSON.stringify({
+        id: 'ad-1',
+        headline: 'A new mattress',
+        content: 'Sleep well',
+        cta: 'See the deals',
+        link: 'https://server.ethicalads.io/click/1',
+        linkDomain: 'mattress.example',
+        viewUrl: 'https://server.ethicalads.io/proxy/view/1',
+        campaignType: 'paid',
+      }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const ad = await fetchSponsor('https://api.kriko.cc/', 'tok', ['smartphones', '', 'chairs'], 'tr');
+    expect(ad).toMatchObject({
+      id: 'ad-1',
+      headline: 'A new mattress',
+      content: 'Sleep well',
+      cta: 'See the deals',
+      link: 'https://server.ethicalads.io/click/1',
+      linkDomain: 'mattress.example',
+      viewUrl: 'https://server.ethicalads.io/proxy/view/1',
+      campaignType: 'paid',
+    });
+    const { url, init } = calls[0];
+    expect(url).toBe('https://api.kriko.cc/v1/sponsor');
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+    expect(JSON.parse(String(init.body))).toEqual({ keywords: ['smartphones', 'chairs'], language: 'tr' });
+  });
+
+  it('returns null when the gateway answers 204 or fails', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockRejectedValueOnce(new Error('down'));
+    vi.stubGlobal('fetch', fetch);
+    expect(await fetchSponsor('https://api.kriko.cc', 'tok', [], 'en')).toBeNull();
+    expect(await fetchSponsor('https://api.kriko.cc', 'tok', [], 'en')).toBeNull();
+  });
+
+  it('rejects links that are not https on ethicalads.io', async () => {
+    const body = (link: string, viewUrl: string) => new Response(JSON.stringify({
+      id: 'ad-1', headline: 'h', content: 'c', cta: '', link, linkDomain: 'x.example', viewUrl, campaignType: 'paid',
+    }), { status: 200 });
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(body('http://server.ethicalads.io/click/1', 'https://server.ethicalads.io/proxy/view/1'))
+      .mockResolvedValueOnce(body('https://evil.example/click', 'https://server.ethicalads.io/proxy/view/1'))
+      .mockResolvedValueOnce(body('https://server.ethicalads.io/click/1', 'https://evil.example/view'));
+    vi.stubGlobal('fetch', fetch);
+    expect(await fetchSponsor('https://api.kriko.cc', 'tok', [], 'en')).toBeNull();
+    expect(await fetchSponsor('https://api.kriko.cc', 'tok', [], 'en')).toBeNull();
+    expect(await fetchSponsor('https://api.kriko.cc', 'tok', [], 'en')).toBeNull();
   });
 });
 
@@ -79,6 +142,12 @@ describe('settings normalization', () => {
     expect(settings.own.apiKey).toBe('');
     expect(settings.telemetry).toEqual({ usage: false, content: false });
     expect(settings.firstRun).toBe(true);
+  });
+
+  it('tolerates a stored publisher id from older versions', () => {
+    const settings = normalizeSettings({ ads: { publisherId: 'eth-pub-1' }, route: 'kriko' });
+    expect(settings).not.toHaveProperty('ads');
+    expect(settings.route).toBe('kriko');
   });
 
   it('keeps valid choices and strips content consent without usage consent', () => {

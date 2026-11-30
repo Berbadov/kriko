@@ -116,7 +116,10 @@ browser (`chrome.storage.local` and IndexedDB) and are never synchronized. A
 check sends your question, the product it is about and the fetched evidence to
 the AI route and search provider you chose, and nothing else. Product detection
 is local, telemetry is off by default, and there are no ads on web pages. The
-full policy is at [kriko.cc/privacy](https://kriko.cc/privacy/).
+free hosted plan shows one small labelled ad in the panel, served through
+Kriko's gateway; local, own-key and paid-plan use shows none. Shop links the
+panel renders may be affiliate links, disclosed in the panel. The full policy is
+at [kriko.cc/privacy](https://kriko.cc/privacy/).
 
 ## Contributing and security
 

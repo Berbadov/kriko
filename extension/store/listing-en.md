@@ -36,7 +36,7 @@ Search is separate: Kriko by default, or your own search API key.
 
 PRIVACY
 
-Your settings, history, watches and receipts stay in your browser. Nothing leaves it except what a check sends to the AI and search provider you chose. Detecting a product on the page you are on is local: no network request, nothing stored. Telemetry is off by default. No ads on the pages you shop.
+Your settings, history, watches and receipts stay in your browser. Nothing leaves it except what a check sends to the AI and search provider you chose. Detecting a product on the page you are on is local: no network request, nothing stored. Telemetry is off by default. The pages you shop never carry ads; the free plan shows one small labelled ad inside the panel, and some shop links may be affiliate links, disclosed in the panel.
 
 PLANS
 

@@ -21,6 +21,7 @@ import {
 import { DEFAULT_PRIORITIES, loadPriorities, orderedPriorities, type Priority } from '../priorities/model';
 import type { Settings } from '../providers/types';
 import { listThreads, type ThreadRecord } from '../storage/threads';
+import { shopLink, affiliateNote } from './links';
 import { AgentActivity } from './AgentActivity';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
@@ -181,6 +182,8 @@ export function CompareView(props: {
     return best?.title ?? props.items[0]?.title ?? '';
   }, [props.items, verdict]);
 
+  const affiliateItems = props.items.some((item) => item.url && shopLink(item.url).affiliate);
+
   const askFollowUp = () => {
     if (!props.onAskCompare || props.items.length < 2) return;
     const names = props.items.map((item) => item.title).join(tr ? ' ile ' : ' vs ');
@@ -309,12 +312,13 @@ export function CompareView(props: {
       <div className="compare-grid-panel" style={{ '--cols': props.items.length } as CSSProperties}>
         {props.items.map((item, index) => {
           const best = item.title === leadingTitle;
+          const link = item.url ? shopLink(item.url) : null;
           return (
             <article className={`compare-col${best ? ' is-win' : ''}`} key={item.id} style={{ '--i': index } as CSSProperties}>
               <header className="compare-col-head">
                 <span className="page-card-fav" aria-hidden="true">{(item.host || item.title || '?')[0].toUpperCase()}</span>
                 <div className="grow">
-                  <h2>{item.url ? <a href={cleanOutboundUrl(item.url)} target="_blank" rel="noopener noreferrer">{item.title}</a> : item.title}</h2>
+                  <h2>{link ? <a href={link.url} target="_blank" rel={link.affiliate ? 'noopener noreferrer sponsored' : 'noopener noreferrer'}>{item.title}</a> : item.title}</h2>
                   <span className="sub">{[money(item), item.host].filter(Boolean).join(' · ') || (tr ? 'Fiyat aranıyor' : 'No price')}</span>
                 </div>
                 <div className="compare-col-tools">
@@ -371,6 +375,8 @@ export function CompareView(props: {
           );
         })}
       </div>
+
+      {affiliateItems && <p className="hint affiliate-note">{affiliateNote(tr)}</p>}
 
       <div className="compare-verdict">
         <Icon name="check" size={16} />
