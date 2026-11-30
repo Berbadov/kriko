@@ -4,8 +4,6 @@ import type { Suggestion } from '@engine/suggest';
 import { visualsToPlainText } from '@engine/visuals';
 import { COMPOSER_MODES, modeHint, modeLabel, type ComposerMode } from './modes';
 
-import { SponsorSlot } from '../ads/SponsorSlot';
-import { contextForAnswer, type AnswerContext } from '../engine-bridge/context';
 import { readPageScreenshot, runKrikoTurn } from '../engine-bridge/turn';
 import { createSession, quotaLabel, refreshAccount, type StoredSession } from '../engine-bridge/session';
 import { sendMessage, type PageReadResult } from '../lib/messaging';
@@ -79,7 +77,6 @@ export function ChatView(props: {
   const [page, setPage] = useState<PageReadResult | null>(null);
   const [reading, setReading] = useState<Reading | null>(null);
   const [shotWanted, setShotWanted] = useState(false);
-  const [context, setContext] = useState<AnswerContext | null>(null);
   const abort = useRef<AbortController | null>(null);
   const openedRef = useRef<ThreadRecord | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -133,9 +130,6 @@ export function ChatView(props: {
     openedRef.current = props.opened;
     commit(props.opened);
     setReading(null);
-    const question = props.opened.messages.find((message) => message.role === 'user')?.text ?? '';
-    const answer = props.opened.messages.filter((message) => message.role === 'assistant').at(-1);
-    setContext(question && answer ? contextForAnswer(question, answer.sources ?? []) : null);
     props.onTitle(props.opened.title);
     props.onOpened();
   }, [props.opened]);
@@ -149,9 +143,6 @@ export function ChatView(props: {
   }, [props.pending]);
 
   const lastAssistant = thread?.messages.filter((message) => message.role === 'assistant').at(-1) ?? null;
-  const finishedAnswer = lastAssistant && !lastAssistant.pending && !lastAssistant.stopped && !lastAssistant.error && lastAssistant.text
-    ? lastAssistant
-    : null;
   const sources = lastAssistant?.sources ?? [];
   const canCompare = sources.length >= 2;
   const lastFailed = lastAssistant && !lastAssistant.pending && lastAssistant.error ? lastAssistant : null;
@@ -281,7 +272,6 @@ export function ChatView(props: {
       };
       commit(next);
       void saveThread(next);
-      setContext(contextForAnswer(question, result.sources));
       setReading(null);
       if (result.error) setError(result.error);
       if (props.settings.route === 'kriko' && session) void refreshAccount(props.settings).then((fresh) => fresh && props.onSession(fresh));
@@ -784,16 +774,6 @@ export function ChatView(props: {
             </span>
           </div>
         </div>
-        {finishedAnswer && (
-          <SponsorSlot
-            gateway={props.settings.gateway}
-            token={props.session?.token ?? ''}
-            plan={props.session?.plan ?? ''}
-            enabled={props.settings.route === 'kriko' && !running && !showUpgrade}
-            context={context}
-            language={props.settings.language}
-          />
-        )}
       </div>
       {sourceSheet && (
         <div className="sheet-scrim" role="presentation" onClick={() => setSourceSheet(null)}>
