@@ -26,8 +26,7 @@ export type RuntimeMessage =
   | { type: 'compare:open'; payload: ComparePayload; panelWidth: number; top?: number; workArea?: { left: number; top: number; width: number; height: number } }
   | { type: 'page:read'; includeShot?: boolean }
   | { type: 'page:open-panel'; question: string }
-  | { type: 'agents:detect' }
-  | { type: 'agents:connect-script'; platform: 'windows' | 'mac' | 'linux'; update: boolean };
+  | { type: 'agents:detect' };
 
 export interface PageReadResult {
   product: PageProduct | null;

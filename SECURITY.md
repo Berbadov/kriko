@@ -14,13 +14,15 @@ same address.
 
 ## The native host
 
-`native-host/` is installed by the user with one installer and started by the
-browser over native messaging. It is the only part of Kriko that runs outside
-the browser sandbox.
+`native-host/` is installed by the user with one `npx … install` command, from
+a package that the `agent-host` workflow packs from the tagged source, and is
+started by the browser over native messaging. It is the only part of Kriko that
+runs outside the browser sandbox.
 
 It may:
 
-- listen only to the extension id embedded in its installer manifest;
+- listen only to the extension ids in its manifest: the store id, plus any id
+  the user passed with `--extension-id`;
 - run one of three fixed binaries (`claude`, `codex`, `vibe`) with a fixed flag
   list, no shell, and a fresh temporary working directory;
 - read the prompt it is given, stream the answer back, and enforce a timeout and

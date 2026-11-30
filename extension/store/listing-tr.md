@@ -30,7 +30,7 @@ YAPAY ZEKÂYI SEN SEÇ
 • Kriko ücretsiz: başlamak için hesap gerekmez, aylık ücretsiz bir hak verir. İsteğe bağlı Google girişi, telefondaki uygulamadan aldığın planı burayla paylaşır.
 • Kendi API anahtarın: zaten ödediğin bir yapay zekâ hesabı ya da kendi bilgisayarında çalışan bir model. Anahtar bu tarayıcıda kalır, yalnızca o sağlayıcıya gider.
 • Chrome'un gömülü yapay zekâsı: yanıtı cihazında üretir (yalnızca Chrome).
-• Bilgisayarındaki kodlama ajanları: tek tıkla kurulan küçük yardımcıyla, salt okunur yanıt verir.
+• Bilgisayarındaki kodlama ajanları: tek bir terminal komutuyla kurduğun açık kaynaklı küçük yardımcıyla, salt okunur yanıt verir.
 
 Arama ayrı seçilir: varsayılan Kriko ya da kendi arama API anahtarın.
 

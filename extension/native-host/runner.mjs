@@ -28,6 +28,17 @@ const MODEL_FLAGS = {
   vibe: '--model',
 };
 
+const SIGN_IN = {
+  claude: 'Run `claude` in a terminal and sign in.',
+  codex: 'Run `codex login` in a terminal.',
+  vibe: 'Run `vibe --setup` in a terminal.',
+};
+
+export function explain(agent, error) {
+  if (!/\b401\b|unauthori[sz]ed|not logged in|log ?in again|sign ?in again|invalid api key|api key (is )?missing/i.test(error)) return error;
+  return `${AGENT_LABEL[agent]} is not signed in. ${SIGN_IN[agent]}`;
+}
+
 export function isAllowedAgent(agent) {
   return Object.hasOwn(AGENT_FLAGS, agent);
 }
@@ -243,8 +254,8 @@ export async function runAgent(agent, request, onEvent, signal) {
       if (killedBy === 'timeout') finish({ ok: false, error: `${AGENT_LABEL[agent]} took longer than ${Math.round(timeoutMs / 1000)} s and was stopped.` });
       else if (killedBy === 'cancelled') finish({ ok: false, error: 'Stopped.' });
       else if (killedBy === 'output') finish({ ok: false, error: 'The agent produced too much output and was stopped.' });
-      else if (state.error) finish({ ok: false, error: state.error });
-      else if (!state.text.trim()) finish({ ok: false, error: stderr.trim().slice(-300) || `${AGENT_LABEL[agent]} returned an empty answer (exit ${code}).` });
+      else if (state.error) finish({ ok: false, error: explain(agent, state.error) });
+      else if (!state.text.trim()) finish({ ok: false, error: explain(agent, stderr.trim().slice(-300)) || `${AGENT_LABEL[agent]} returned an empty answer (exit ${code}).` });
       else finish({ ok: true, text: state.text.trim().slice(0, 200_000) });
     });
   });

@@ -16,7 +16,7 @@ Kriko checks what is known to go wrong with the exact product the user is viewin
 | `alarms` | Runs the hourly due-check so each price watch is checked in the background on that product's own interval. |
 | `contextMenus` | Adds the "Check with Kriko" item when the user right-clicks a selection or a product link. |
 | `identity` | Used only for the optional Google sign-in (`launchWebAuthFlow`) that lets the extension share the Plus/Pro plan the user bought in the Kriko phone app; without signing in the extension works anonymously. |
-| `nativeMessaging` | Talks to the Kriko agent host (`cc.kriko.agents`), which the user installs themselves with a one-click helper, so the agent route can run the user's own Claude Code, Codex CLI or Mistral Vibe command-line agent in read-only mode; it runs nothing the user has not installed. |
+| `nativeMessaging` | Talks to the Kriko agent host (`cc.kriko.agents`), which the user installs themselves with one terminal command (`npx`, from the open-source package in this repository), so the agent route can run the user's own Claude Code, Codex CLI or Mistral Vibe command-line agent in read-only mode; it runs nothing the user has not installed. |
 | `sidePanel` (Chrome/Edge) | Hosts Kriko's main interface in the browser's side panel as the fallback surface when the floating panel is off or the page refuses injection. |
 | `notifications` (optional) | Shows a desktop notification when a tracked price drops; requested only at the moment the user turns price alerts on. |
 

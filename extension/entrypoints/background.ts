@@ -2,7 +2,6 @@ import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 
 import { answerAgentMessage, installAgentHandlers, type BackgroundApis } from '../src/agents/background';
-import { bundledSources } from '../src/agents/bundled';
 import { openCompare } from '../src/compare/open';
 import { loadMagnetAccount, signedOut } from '../src/account/magnet';
 import { createSession, loadSession } from '../src/engine-bridge/session';
@@ -24,11 +23,6 @@ const HOSTNAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?
 
 function agentApis(): BackgroundApis {
   return browser as unknown as BackgroundApis;
-}
-
-function geckoIdOf(): string {
-  const settings = browser.runtime.getManifest() as { browser_specific_settings?: { gecko?: { id?: string } } };
-  return settings.browser_specific_settings?.gecko?.id ?? 'kriko@kriko.cc';
 }
 
 /**
@@ -241,8 +235,8 @@ export function handleRuntimeMessage(
   if (!message || typeof message !== 'object' || typeof message.type !== 'string') return undefined;
   if (sender.id !== undefined && sender.id !== browser.runtime.id) return undefined;
   const type = message.type as string;
-  if (type === 'agents:detect' || type === 'agents:connect-script') {
-    answerAgentMessage(agentApis(), raw, sender, geckoIdOf(), bundledSources())
+  if (type === 'agents:detect') {
+    answerAgentMessage(agentApis(), raw, sender)
       .then(sendResponse)
       .catch((error: unknown) => sendResponse({ ok: false, state: 'not-installed', error: error instanceof Error ? error.message : 'The agent host could not be checked.' }));
     return true;

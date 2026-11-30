@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { browser } from 'wxt/browser';
 
-import { INSTALLER_FILE, otherPlatforms, uninstallerFor, type InstallPlatform } from '../agents/installer';
+import { HOST_SOURCE_URL, installCommand, UNINSTALL_COMMAND } from '../agents/install';
 import { AGENTS_CHANNEL, type AgentsPortEvent, type AgentInfo } from '../lib/agents-protocol';
 import { AGENT_IDS, AGENT_LABEL, WEB_SITES, WEB_SITE_ORIGIN, type WebSite } from '../providers/agent';
-import { agentHostApis, askWebSite, detectAgents, downloadText, fetchConnectScript, isInstalled, platformOf, type RuntimePort } from '../providers/agents';
+import { agentHostApis, askWebSite, detectAgents, isInstalled, type RuntimePort } from '../providers/agents';
 import { requestOrigins } from '../providers/permissions';
 import type { Settings } from '../providers/types';
 import { Icon } from './Icon';
@@ -12,18 +13,6 @@ const WEB_SITE_LABEL: Record<WebSite, string> = {
   gemini: 'Gemini',
   claude: 'claude.ai',
   chatgpt: 'ChatGPT',
-};
-
-const PLATFORM_LABEL: Record<InstallPlatform, string> = {
-  windows: 'Windows',
-  mac: 'macOS',
-  linux: 'Linux',
-};
-
-const REMOVE_FILE: Record<InstallPlatform, string> = {
-  windows: 'kriko-disconnect.cmd',
-  mac: 'kriko-disconnect.command',
-  linux: 'kriko-disconnect.sh',
 };
 
 const POLL_MS = 1500;
@@ -98,12 +87,24 @@ export function AgentsSettings(props: { settings: Settings; onSave: (patch: Part
     };
   }, []);
 
-  const connect = async (platform: InstallPlatform) => {
-    setBusy(platform);
+  const command = installCommand(browser.runtime.id);
+
+  const copy = async (text: string) => {
+    setBusy('copy');
     setNote('');
     try {
-      const script = await fetchConnectScript(agentHostApis(), { platform, update: Boolean(agents?.length) });
-      downloadText(INSTALLER_FILE[platform], script);
+      await navigator.clipboard.writeText(text);
+      setNote(tr ? 'Komut kopyalandı.' : 'Command copied.');
+    } catch {
+      setNote(tr ? 'Kopyalanamadı; komutu seçip kopyala.' : 'Could not copy; select the command and copy it.');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const connect = async () => {
+    await copy(command);
+    try {
       sessionStorage.setItem(CONNECTING_KEY, '1');
       setWaiting(true);
       const started = Date.now();
@@ -125,10 +126,8 @@ export function AgentsSettings(props: { settings: Settings; onSave: (patch: Part
           }
         });
       }, POLL_MS);
-    } catch (error) {
-      setNote(error instanceof Error ? error.message : 'The installer could not be built.');
-    } finally {
-      setBusy('');
+    } catch {
+      setWaiting(false);
     }
   };
 
@@ -175,7 +174,6 @@ export function AgentsSettings(props: { settings: Settings; onSave: (patch: Part
   };
 
   const connected = Boolean(agents && isInstalled(agents));
-  const platform = platformOf();
 
   return (
     <section className="card stack agent-settings">
@@ -188,31 +186,20 @@ export function AgentsSettings(props: { settings: Settings; onSave: (patch: Part
         <div className="stack">
           <p className="hint">
             {tr
-              ? 'Kriko, bu bilgisayarda kurulu bir AI ajanını (Claude Code, Codex, Vibe) yanıt için kullanabilir. Tek tıkla küçük bir yerel yardımcı kurulur; yardımcı kendi başına hiçbir şey çalıştırmaz.'
-              : 'Kriko can let an AI agent you already have (Claude Code, Codex, Vibe) answer. One click installs a small local helper; on its own it runs nothing.'}
+              ? 'Kriko, bu bilgisayarda kurulu bir AI ajanını (Claude Code, Codex, Vibe) yanıt için kullanabilir. Bu komutu bir terminalde bir kez çalıştır: açık kaynaklı küçük bir yardımcı kurar. Yardımcı, yalnızca Kriko’ya bir soru sorduğunda ajanı başlatır. Node.js 20 veya üzeri gerekir.'
+              : 'Kriko can let an AI agent you already have (Claude Code, Codex, Vibe) answer. Run this command once in a terminal: it installs a small open-source helper that starts the agent only when you ask Kriko something. Needs Node.js 20 or newer.'}
           </p>
+          <code className="setup-code">{command}</code>
           <div className="row wrap">
-            <button type="button" className="button small" disabled={busy !== ''} onClick={() => void connect(platform)}>
-              {busy === platform ? '…' : (tr ? 'Ajanları bağla' : 'Connect agents')}
+            <button type="button" className="button small" disabled={busy !== ''} onClick={() => void connect()}>
+              {busy === 'copy' ? '…' : (tr ? 'Komutu kopyala' : 'Copy command')}
             </button>
+            <a className="button ghost small" href={HOST_SOURCE_URL} target="_blank" rel="noopener noreferrer">
+              {tr ? 'Kodu oku' : 'Read the code'}
+            </a>
           </div>
-          {waiting && <span className="hint">{tr ? 'Kurulum bekleniyor… indirilen dosyayı çift tıkla, sonra bu pencereye dön.' : 'Waiting for the install… double-click the downloaded file, then come back here.'}</span>}
+          {waiting && <span className="hint">{tr ? 'Yardımcı bekleniyor… komutu çalıştır, sonra bu pencereye dön.' : 'Waiting for the helper… run the command, then come back here.'}</span>}
           {!waiting && missing && <span className="hint">{missing}</span>}
-          <details className="setup-details">
-            <summary>{tr ? 'Diğer sistemler ve komut' : 'Other systems and command'}</summary>
-            <div className="setup-guide">
-              <div className="row wrap">
-                {otherPlatforms(platform).map((other) => (
-                  <button key={other} type="button" className="chip" disabled={busy !== ''} onClick={() => void connect(other)}>
-                    {`${tr ? 'İndir' : 'Download'} · ${PLATFORM_LABEL[other]}`}
-                  </button>
-                ))}
-              </div>
-              <span className="hint">{tr ? 'İndirdikten sonra aynı klasörde:' : 'After downloading, in that folder:'}</span>
-              <code className="setup-code">{`./${INSTALLER_FILE[platform]}`}</code>
-              <span className="hint">{tr ? 'Node.js 20 veya üzeri gerekir.' : 'Node.js 20 or newer is required.'}</span>
-            </div>
-          </details>
         </div>
       )}
 
@@ -240,10 +227,18 @@ export function AgentsSettings(props: { settings: Settings; onSave: (patch: Part
           <button type="button" className="button ghost small" disabled={busy !== ''} onClick={() => void test()}>
             {busy === 'test' ? '…' : (tr ? 'Ajanı test et' : 'Test the agent')}
           </button>
-          <button type="button" className="button ghost small" onClick={() => downloadText(REMOVE_FILE[platform], uninstallerFor(platform))}>
-            {tr ? 'Yardımcıyı kaldır' : 'Remove the helper'}
-          </button>
         </div>
+      )}
+      {connected && (
+        <details className="setup-details">
+          <summary>{tr ? 'Yardımcıyı kaldır' : 'Remove the helper'}</summary>
+          <div className="setup-guide">
+            <code className="setup-code">{UNINSTALL_COMMAND}</code>
+            <button type="button" className="button ghost small" disabled={busy !== ''} onClick={() => void copy(UNINSTALL_COMMAND)}>
+              {tr ? 'Komutu kopyala' : 'Copy command'}
+            </button>
+          </div>
+        </details>
       )}
 
       <div className="field">

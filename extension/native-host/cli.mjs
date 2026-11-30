@@ -1,38 +1,69 @@
 #!/usr/bin/env node
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir, platform } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const HOST_DIR = join(homedir(), '.kriko', 'agent-host');
-const HOST_NAME = 'cc.kriko.agents';
-const BROWSERS = ['Google\\Chrome', 'Microsoft\\Edge', 'BraveSoftware\\Brave-Browser', 'Chromium', 'Vivaldi'];
+import { HOST_FILES, isExtensionId, planInstall, planUninstall } from './installers.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REG = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe');
 const args = process.argv.slice(2);
 const command = args[0] ?? 'help';
 
-const uninstallers = {
-  'uninstall.cmd': [
-    '@echo off',
-    ...BROWSERS.map((browser) => `"%SystemRoot%\\System32\\reg.exe" delete "HKCU\\Software\\${browser}\\NativeMessagingHosts\\${HOST_NAME}" /f >nul 2>nul`),
-    'rmdir /s /q "%USERPROFILE%\\.kriko\\agent-host" >nul 2>nul',
-    'echo Kriko agent host removed.',
-    'exit /b 0',
-    '',
-  ].join('\r\n'),
-  'uninstall.sh': [
-    '#!/bin/sh',
-    'for dir in "$HOME/Library/Application Support/Google/Chrome" "$HOME/Library/Application Support/Microsoft Edge" "$HOME/Library/Application Support/BraveSoftware/Brave-Browser" "$HOME/Library/Application Support/Chromium" "$HOME/Library/Application Support/Vivaldi" "$HOME/Library/Application Support/Mozilla" "$HOME/.config/google-chrome" "$HOME/.config/microsoft-edge" "$HOME/.config/BraveSoftware/Brave-Browser" "$HOME/.config/chromium" "$HOME/.config/vivaldi" "$HOME/.mozilla"; do',
-    `  rm -f "$dir/NativeMessagingHosts/${HOST_NAME}.json" "$dir/native-messaging-hosts/${HOST_NAME}.json"`,
-    'done',
-    'rm -rf "$HOME/.kriko/agent-host"',
-    'echo "Kriko agent host removed."',
-    '',
-  ].join('\n'),
-};
+function extensionIdsOf(rest) {
+  const ids = [];
+  for (let index = 0; index < rest.length; index += 1) {
+    const value = rest[index].startsWith('--extension-id=') ? rest[index].slice(15) : rest[index] === '--extension-id' ? rest[++index] : null;
+    if (value === null) continue;
+    if (!isExtensionId(value)) throw new Error(`Not an extension id: ${String(value).slice(0, 40)}`);
+    ids.push(value);
+  }
+  return ids;
+}
 
-async function prepare() {
-  await mkdir(HOST_DIR, { recursive: true });
-  for (const [name, text] of Object.entries(uninstallers)) await writeFile(join(HOST_DIR, name), text);
-  console.log(`Ready. Host installed in ${HOST_DIR}`);
+function reg(argv) {
+  const run = spawnSync(REG, argv, { encoding: 'utf8', windowsHide: true });
+  return run.status === 0;
+}
+
+async function install() {
+  const os = platform();
+  const home = homedir();
+  if (Number(process.versions.node.split('.')[0]) < 20) throw new Error('Kriko needs Node.js 20 or newer.');
+  const dir = join(home, '.kriko', 'agent-host');
+  let previous = null;
+  try {
+    previous = JSON.parse(await readFile(join(dir, 'cc.kriko.agents.json'), 'utf8'));
+  } catch {
+    // First install.
+  }
+  const plan = planInstall({ os, home, node: process.execPath, extensionIds: extensionIdsOf(args.slice(1)), previous });
+  await mkdir(plan.dir, { recursive: true });
+  if (resolve(HERE) !== resolve(plan.dir)) {
+    for (const name of HOST_FILES) await copyFile(join(HERE, name), join(plan.dir, name));
+  }
+  for (const file of plan.files) {
+    await mkdir(dirname(file.path), { recursive: true });
+    await writeFile(file.path, file.text, file.mode ? { mode: file.mode } : undefined);
+  }
+  for (const entry of plan.registry) {
+    if (!reg(['add', entry.key, '/ve', '/t', 'REG_SZ', '/d', entry.value, '/f'])) throw new Error(`Could not write ${entry.key}.`);
+  }
+  console.log(`Kriko agent host installed in ${plan.dir}`);
+  console.log(`Allowed extensions: ${plan.origins.join(', ')}`);
+  await status();
+  console.log('Return to your browser; Kriko connects on its own.');
+}
+
+async function uninstall() {
+  const os = platform();
+  const plan = planUninstall({ os, home: homedir() });
+  for (const key of plan.registry) reg(['delete', key, '/f']);
+  for (const file of plan.files) await rm(file, { force: true });
+  await rm(plan.dir, { recursive: true, force: true });
+  console.log('Kriko agent host removed.');
 }
 
 async function ping() {
@@ -78,13 +109,14 @@ async function native() {
 }
 
 async function main() {
-  if (command === 'prepare') return prepare();
+  if (command === 'install') return install();
+  if (command === 'uninstall') return uninstall();
   if (command === 'ping') return ping();
   if (command === 'status' || command === 'detect') return status();
   if (command === 'pair') return pair(args[1]);
   if (command === 'serve') return serve();
   if (command === 'native') return native();
-  console.log('Usage: cli.mjs <prepare|ping|status|pair <extension-id>|serve [port]|native>');
+  console.log('Usage: kriko-agent-host <install [--extension-id <id>]|uninstall|status|ping|pair <extension-id>|serve [port]|native>');
 }
 
 main().catch((error) => {

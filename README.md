@@ -51,16 +51,24 @@ for when you choose the local route, not at install.
 
 ### Installed coding agents
 
-**Settings → AI source → Answer route → Agent on this computer → Connect
-agents** downloads one installer (`kriko-connect.cmd`, `.command` or `.sh`).
-Run it once. It needs Node.js 20 or newer, asks for no admin rights, installs the
-helper under `~/.kriko/agent-host`, and registers it with the Chromium browsers
-it finds (plus Firefox on macOS and Linux). Kriko then lists the agents it
-detected.
+**Settings → AI source → Answer route → Agent on this computer** shows one
+command. Run it once in a terminal; it needs Node.js 20 or newer and no admin
+rights:
+
+```bash
+npx https://github.com/Berbadov/kriko/releases/download/agent-host-v1.0.0/kriko-agent-host-1.0.0.tgz install
+```
+
+The package is [`extension/native-host`](extension/native-host), packed by
+[CI](.github/workflows/agent-host.yml) from the tagged source. It copies the
+helper to `~/.kriko/agent-host` and registers it for Chrome, Edge, Brave,
+Chromium, Vivaldi and Firefox, allowing only Kriko's store id (a development
+build adds `--extension-id <id>`; Settings shows the exact command). Kriko then
+lists the agents it found.
 
 The helper runs only `claude`, `codex` or `vibe`, with fixed read-only flags, no
-shell, an empty temporary working directory, a timeout and an output cap.
-**Remove the helper** downloads the matching uninstaller.
+shell, an empty temporary working directory, a timeout and an output cap. The
+same command with `uninstall` removes it.
 
 ### Your own key
 

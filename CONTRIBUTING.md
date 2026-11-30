@@ -86,13 +86,22 @@ The native host has its own allow-list:
 
 1. `native-host/protocol.mjs` — add the id to `AGENT_IDS` and `AGENT_LABEL`.
 2. `native-host/runner.mjs` — add the binary and its fixed read-only flags to
-   `ALLOWED_BINARIES` and `AGENT_FLAGS`, plus the model flag if it takes one.
+   `ALLOWED_BINARIES` and `AGENT_FLAGS`, the model flag if it takes one, and
+   its sign-in command to `SIGN_IN`.
 3. `src/providers/agent.ts` — add the id, label and any default model.
 4. `tests/agents-runner.test.ts` and `tests/agents-protocol.test.ts` — cover the
    new id.
 
 Never add a shell, a free-form command or a writable working directory to the
 runner. The prompt is the only value that may vary.
+
+### Releasing the native host
+
+Users install the host from a GitHub release, not from `main`. After a change
+in `native-host/`, bump `version` in `native-host/package.json` and
+`HOST_VERSION` in `src/agents/install.ts` together, merge, then push the tag
+`agent-host-v<version>`. The `agent-host` workflow packs the tagged source and
+publishes the release the setup command points to.
 
 ## Style
 

@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { browser } from 'wxt/browser';
 
 vi.mock('@engine/providers', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>();
@@ -15,7 +14,7 @@ vi.mock('@engine/providers', async (importOriginal) => {
   };
 });
 
-const { agentComplete, askWebSite, detectAgents, fetchConnectScript, isInstalled, platformOf, runOnHostPort } = await import('../src/providers/agents');
+const { agentComplete, askWebSite, detectAgents, isInstalled, runOnHostPort } = await import('../src/providers/agents');
 
 type Listener = (value: unknown) => void;
 
@@ -93,11 +92,6 @@ describe('agent adapter over the Kriko background', () => {
     expect(silent.state).toBe('not-installed');
     expect(Date.now() - started).toBeLessThan(2000);
   });
-
-  it('builds the installer through the background and surfaces its error', async () => {
-    expect(await fetchConnectScript({ runtime: { sendMessage: vi.fn().mockResolvedValue({ ok: true, script: '#!/bin/sh' }) } }, { platform: 'linux', update: false })).toBe('#!/bin/sh');
-    await expect(fetchConnectScript({ runtime: { sendMessage: vi.fn().mockResolvedValue({ ok: false, error: 'Unknown platform.' }) } }, { platform: 'mac', update: false })).rejects.toThrow('Unknown platform.');
-  });
 });
 
 describe('agent adapter: web chat route', () => {
@@ -121,8 +115,4 @@ describe('agent adapter: web chat route', () => {
     expect(failed).toMatchObject({ ok: false, reason: 'unreachable' });
   });
 
-  it('knows the platform it is running on', () => {
-    expect(['windows', 'mac', 'linux']).toContain(platformOf());
-    expect(browser.runtime.id).toBeTruthy();
-  });
 });
