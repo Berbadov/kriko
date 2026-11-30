@@ -7,6 +7,7 @@ const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.u
 export default defineConfig({
   plugins: [WxtVitest()],
   resolve: {
+    dedupe: ['react', 'react-dom'],
     alias: {
       '@engine': path('../src/engine'),
       '@shared': path('../shared'),

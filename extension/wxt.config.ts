@@ -58,6 +58,7 @@ export default defineConfig({
       'process.env': '{}',
     },
     resolve: {
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@engine': path('../src/engine'),
         '@shared': path('../shared'),
