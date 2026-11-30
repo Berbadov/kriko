@@ -1,6 +1,0 @@
-{
-  "_about": "B162 ratchet: reader-visible em dashes and informal phrases left per file. Only ever lowered; see src/app/tests/test_reader_words.py. Regenerate: python src/app/tests/test_reader_words.py --write",
-  "files": {
-
-  }
-}

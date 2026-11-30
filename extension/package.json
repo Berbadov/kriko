@@ -1,0 +1,51 @@
+{
+  "name": "kriko-extension",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "description": "Kriko in the browser: check what is known to go wrong with an exact product, with a source beside every finding.",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "bun tools/guard-seed.mjs && wxt build",
+    "build:edge": "bun tools/guard-seed.mjs && wxt build -b edge",
+    "build:firefox": "bun tools/guard-seed.mjs && wxt build -b firefox",
+    "build:all": "bun tools/guard-seed.mjs && wxt build && wxt build -b edge && wxt build -b firefox",
+    "build:dev-seed": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-dev-seed.ps1",
+    "zip": "bun tools/guard-seed.mjs && wxt zip",
+    "zip:edge": "bun tools/guard-seed.mjs && wxt zip -b edge",
+    "zip:firefox": "bun tools/guard-seed.mjs && wxt zip -b firefox",
+    "zip:all": "bun tools/guard-seed.mjs && wxt zip && wxt zip -b edge && wxt zip -b firefox",
+    "qa": "bun tools/qa.mjs",
+    "postinstall": "wxt prepare",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.13.0",
+    "@google/genai": "^3.6.1",
+    "@mistralai/mistralai": "^3.5.0",
+    "openai": "^7.63.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/dom-chromium-ai": "^0.0.18",
+    "@types/jsdom": "^30.0.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "eslint": "^10.15.0",
+    "fake-indexeddb": "^6.2.8",
+    "jsdom": "^31.0.1",
+    "playwright": "1.60.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.1",
+    "wxt": "^0.21.5"
+  }
+}

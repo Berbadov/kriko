@@ -1,0 +1,24 @@
+[
+  {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "name": "Samsung Galaxy A55 5G 128 GB Akıllı Telefon",
+    "brand": { "@type": "Brand", "name": "Samsung" },
+    "model": "SM-A556E",
+    "sku": "A556E128",
+    "gtin13": "8806095571234",
+    "image": ["https://cdn.dsmcdn.com/ty1234/product/media/images/a55.jpg"],
+    "url": "https://www.trendyol.com/samsung/galaxy-a55-5g-128-gb-p-123456789",
+    "offers": {
+      "@type": "Offer",
+      "price": "18999.00",
+      "priceCurrency": "TRY",
+      "availability": "https://schema.org/InStock",
+      "url": "https://www.trendyol.com/samsung/galaxy-a55-5g-128-gb-p-123456789"
+    },
+    "additionalProperty": [
+      { "@type": "PropertyValue", "name": "Ekran", "value": "6.6 inç Super AMOLED" },
+      { "@type": "PropertyValue", "name": "Pil", "value": "5000 mAh" }
+    ]
+  }
+]
