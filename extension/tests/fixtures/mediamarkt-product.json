@@ -1,0 +1,30 @@
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "https://www.mediamarkt.de/de/product/_bosch-wgk252z0tr-1234567.html",
+      "name": "Bosch WGK252Z0TR Waschmaschine"
+    },
+    {
+      "@type": "Product",
+      "@id": "https://www.mediamarkt.de/de/product/_bosch-wgk252z0tr-1234567.html#product",
+      "name": "Bosch WGK252Z0TR Serie 6 Waschmaschine Frontlader 10 kg",
+      "brand": { "@type": "Brand", "name": "Bosch" },
+      "model": "WGK252Z0TR",
+      "image": "https://assets.mmsrg.com/isr/1663255390/f_auto+mm_330x330/1234567.jpg",
+      "offers": [
+        {
+          "@type": "Offer",
+          "price": "749.00",
+          "priceCurrency": "EUR",
+          "availability": "https://schema.org/OutOfStock",
+          "url": "https://www.mediamarkt.de/de/product/_bosch-wgk252z0tr-1234567.html"
+        }
+      ],
+      "additionalProperty": [
+        { "@type": "PropertyValue", "name": "Fassungsvermögen", "value": "10 kg" }
+      ]
+    }
+  ]
+}

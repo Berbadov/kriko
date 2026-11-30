@@ -1,0 +1,10 @@
+.output/
+.wxt/
+.qa/
+node_modules/
+coverage/
+src/dev/seed.generated.ts
+
+native-host/*.cmd
+native-host/cc.kriko.agents-*.json
+native-host/chrome.id

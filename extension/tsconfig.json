@@ -1,0 +1,22 @@
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "jsx": "react-jsx",
+    "noUncheckedIndexedAccess": false,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@engine/*": ["../src/engine/*"],
+      "@shared/*": ["../shared/*"],
+      "@react-native-async-storage/async-storage": ["./src/storage/async-storage.ts"]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "**/*.d.ts",
+    ".wxt/**/*.ts",
+    "../shared/**/*.ts"
+  ],
+  "exclude": ["node_modules", ".output", ".qa"]
+}
