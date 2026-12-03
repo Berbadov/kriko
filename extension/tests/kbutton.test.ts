@@ -86,6 +86,10 @@ describe('the K beside a product name', () => {
     const placed = Array.from(document.querySelectorAll('[data-kriko-k]'));
     expect(placed.length).toBe(K_PRODUCT_CAP);
     expect(new Set(placed.map((node) => node.getAttribute('data-kriko-k'))).size).toBe(K_PRODUCT_CAP);
+    for (const node of placed) {
+      expect(node.parentElement?.tagName).toBe('LI');
+      expect(node.previousElementSibling?.tagName).toBe('A');
+    }
     watcher.stop();
     expect(document.querySelectorAll('[data-kriko-k]').length).toBe(0);
   });

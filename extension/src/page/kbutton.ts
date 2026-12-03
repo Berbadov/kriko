@@ -241,15 +241,6 @@ export function findNameElement(scope: ParentNode, product: KProduct): HTMLEleme
   return own.includes(name) && scope instanceof HTMLElement ? scope : null;
 }
 
-/** The card around a name: a list item, a product card, a link, or the name. */
-export function cardOf(element: HTMLElement): HTMLElement {
-  return (
-    element.closest<HTMLElement>('li,[role="listitem"],[data-testid*="product" i],[class*="product-card" i]')
-    ?? element.closest<HTMLElement>('a')
-    ?? element
-  );
-}
-
 export interface KScanInput {
   jsonLd: readonly unknown[];
   root: ParentNode;
@@ -418,7 +409,7 @@ export function mountKButtons(options: KMountOptions): KWatcher {
       placed.add(plan.product.key);
       const product = plan.product;
       const host = createKButton(product, options.language, () => void press(product), pressed.has(product.key) || options.remembered.has(product.key));
-      cardOf(plan.element).insertAdjacentElement('afterend', host);
+      plan.element.insertAdjacentElement('afterend', host);
       inserted.push(host);
       if (placed.size >= cap) break;
     }
