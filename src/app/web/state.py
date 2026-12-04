@@ -496,7 +496,7 @@ CREATE INDEX IF NOT EXISTS documents_retained ON documents (retained_at DESC);
 -- ── operations: what an agent is doing, whichever door it came in ────────
 --
 -- An *operation* is one unit of agent-driven work on the knowledge (see
--- `docs/AGENT_OPERATIONS.md`). B121 made a run Kriko *starts* visible while it
+-- `app/operations.py`). B121 made a run Kriko *starts* visible while it
 -- runs; this is the other half, and the bigger one — the door the reader
 -- actually prefers is their own coding agent talking to the MCP server, and
 -- that door was visible only afterwards, as a `submissions` row, and only when

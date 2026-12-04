@@ -442,9 +442,9 @@ def build(rows: list, *, title: str, when: str, machine: str = "",
         "title": title,
         "measured_at": when,
         "machine": machine,
-        # What each candidate *was*, as far as the run could tell. The document
-        # used to record `machine` and nothing else, while `MODEL_BENCHMARK.md`
-        # claimed "everything except the model is held identical" — a claim a
+        # What each candidate *was*, as far as the run could tell. The report
+        # used to record `machine` and nothing else, while the old benchmark
+        # note claimed "everything except the model is held identical" — a claim a
         # reader could not check, because `local:qwen3.5:4b` is a mutable Ollama
         # tag: a re-pull is a different model under the same name and the
         # comparison silently stops being one. A digest, where a run can learn

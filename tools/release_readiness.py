@@ -21,7 +21,7 @@ def fingerprint(root: Path = ROOT) -> str:
     paths = sorted(set(path.decode("utf-8") for path in listed.split(b"\0") if path))
     digest = hashlib.sha256()
     for name in paths:
-        if name.startswith(("docs/releases/", "artifacts/", "release/")):
+        if name.startswith(("artifacts/", "release/")):
             continue
         path = root / name
         if path.is_file():

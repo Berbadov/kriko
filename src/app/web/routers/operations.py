@@ -1,8 +1,7 @@
 """The operations feed: what an agent is doing, live, whichever door it used.
 
-An *operation* is one unit of agent-driven work on the knowledge
-(`docs/AGENT_OPERATIONS.md`). `app/operations.py` records them; this serves
-them.
+An *operation* is one unit of agent-driven work on the knowledge.
+`app/operations.py` records them; this serves them.
 
 **Why a poll and not a push.** The reader's own coding agent, in Kriko's
 terminal or anywhere else, works through the MCP server — and that is the right

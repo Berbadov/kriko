@@ -137,7 +137,7 @@ class Engine:
         return self.get("/api/packs")
 
     def operations(self, limit: int = 200) -> dict:
-        """The live operations feed (`docs/AGENT_OPERATIONS.md`) — every door,
+        """The live operations feed (`src/app/operations.py`) — every door,
         newest first, so the operator can see agent-driven work regardless of
         whether it came in over MCP, a job, or HTTP."""
         return self.get(f"/api/operations?limit={int(limit)}")

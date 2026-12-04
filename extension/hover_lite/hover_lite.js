@@ -2751,8 +2751,8 @@
              answers it "8 known risks, 7 serious" on the same data. Jargon on
              screen would be a worse product and a harder bug report. What was
              wrong was the worker inventing a second field name, never the word
-             on screen: docs/STYLE.md rule 9 allows those to differ, and this
-             is the case it was written for.
+             on screen: reader-facing wording may differ from the log's, and this
+             is the case that rule was written for.
              (And no backticks in here — this comment is inside a template
              literal, which is how it broke the first time.) -->
       </div>

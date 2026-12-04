@@ -2,151 +2,66 @@
 
 [![version](https://img.shields.io/badge/version-0.4.1-1F3A63?style=flat-square&labelColor=0B1020)](https://github.com/Berbadov/kriko/releases/latest)
 [![license](https://img.shields.io/badge/license-MIT-1F3A63?style=flat-square&labelColor=0B1020)](LICENSE)
-[![stars](https://img.shields.io/github/stars/Berbadov/kriko?style=flat-square&labelColor=0B1020&color=1F3A63)](https://github.com/Berbadov/kriko/stargazers)
-[![platforms](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Chrome%20%C2%B7%20Android-1F3A63?style=flat-square&labelColor=0B1020)](#install)
-[![website](https://img.shields.io/badge/kriko.cc-known%20problems-1F3A63?style=flat-square&labelColor=0B1020)](https://kriko.cc/problems/)
+[![site](https://img.shields.io/badge/kriko.cc-known%20problems-1F3A63?style=flat-square&labelColor=0B1020)](https://kriko.cc/problems/)
 
-Kriko answers one question about the product you are looking at: *what is known
-to go wrong with this exact one*. It runs **standalone inside the browser
-extension** — with offline `.kpack` catalog matching, search, product dossiers,
-local compare shortlist, and a dithered sunset backdrop — and optionally
-connects to the local Python engine (`python -m app.web` / `kriko`) when you
-want deep agent research or custom pack workflows.
-
-**[Browser extension](extension/README.md)** ·
-[Known problems by product](https://kriko.cc/problems/) ·
-[Website](https://kriko.cc)
+**What is known to go wrong with this exact product.** Kriko runs in your
+browser, matches the listing against an installed catalog, and shows the sourced
+problems, the exact variant, and the gaps. Nothing leaves the machine.
 
 <p align="center">
-  <a href="https://kriko.cc/guide/"><img src="docs/images/hero.webp" alt="The listing tells half the story. The Kriko panel beside a phone listing shows two reported faults, each with the page it was reported on."></a>
+  <a href="https://kriko.cc/guide/"><img src="docs/images/hero.webp" alt="The Kriko panel beside a phone listing, showing two reported faults with the page each came from."></a>
   <br>
-  <sub>The real panel, from a live run: every finding names the page it came from. <a href="https://kriko.cc/#film">Watch the 28-second film</a> · <a href="https://kriko.cc/guide/">How to use it, step by step</a></sub>
+  <sub>Every finding names the page it came from. <a href="https://kriko.cc/#film">Watch the film</a> · <a href="https://kriko.cc/guide/">Use it, step by step</a></sub>
 </p>
 
-0.4.1 fixes what 0.4.0 got wrong on screen: two sets of window buttons, an
-agent menu hidden behind the header, titles in a serif face instead of Chivo
-Mono, and a Reconnect that left the window offline.
-0.4.0 redraws the desktop app after the phone app. It has four palettes (dark,
-gray, paper and white) plus system, a labelled left rail instead of the More
-drawer, and one plain Settings screen with a search field. Procurement now
-reaches Ask, Product and Compare, not only the Procurement desk: committed cost
-per currency, quotes about to expire, lines at risk, and each quote's landed
-cost, delivery, warranty and risk. The browser extension takes the new palette
-as 0.5.1.
-0.3.14 adds two catalogs - **gaming monitors** (17 models, 50 sourced claims)
-and **condensing combi boilers** (12 series, 38) — grades every source a claim
-came from and records how well each catalog's claims are backed, and rebuilds
-the agent plane: OpenCode and Hermes run as resident workers, a signed-out or
-used-up account is reported once instead of paid for on every call, page reads
-respect the budget you set and are reused within a job, and a turn that runs
-out of time keeps the pages it read.
-0.3.13 set the app in Inter with Chivo Mono titles, added an off-by-default
-**Share my product queries** checkbox (only the product model you looked up and
-whether the catalog had it), and checks each claim against its own source
-before it enters a catalog. The chat turn orchestrator and the API app factory
-were also split into named pieces.
-0.3.12 made the desktop CLI answer in about a quarter of a second — `--version`
-no longer loads the provider stack, and the read commands (`prefs`, `costs`,
-`sites list`, `drafts list`, `operations`, `verify --list`) read the app's own
-state directly, so they answer whether or not an engine is running — and adds
-an **Estimate** screen for equipment purchases: lines from your installed
-catalogs with quantity and unit price, known issues per line, a research
-button, the cost of the next run, a depreciation and NPV forecast over 1–30
-years, and Excel or CSV export. A chat turn whose agent session stalls no
-longer spends its whole 90-second budget on the stalled session (#337). The
-companion extension stays at 0.5.0 and mobile at 0.15.x, in their own
-repositories. See the [changelog](CHANGELOG.md) for the release scope.
-
-## See it
-
-<table>
-  <tr>
-    <td width="50%" valign="top" align="center">
-      <a href="https://kriko.cc/guide/"><picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/compare-dark.webp">
-        <img src="docs/images/compare-light.webp" alt="The desktop app comparing three invented e-bikes side by side, each risk with its sources.">
-      </picture></a>
-      <br><sub><b>Compare</b> in the desktop app: three listings, the same checks, the sources beside each.</sub>
-    </td>
-    <td width="50%" valign="top" align="center">
-      <a href="https://kriko.cc/problems/mercedes-eqb/"><img src="docs/images/known-problems-page.webp" alt="The Mercedes EQB known-problems page on kriko.cc: four sourced reports, three of them fire risks."></a>
-      <br><sub><b>Known problems by product</b> on <a href="https://kriko.cc/problems/">kriko.cc</a>: no app needed, every report links to its page.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top" align="center">
-      <a href="https://kriko.cc/guide/"><picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-compact-dark.webp">
-        <img src="docs/images/home-compact-light.webp" width="320" alt="The desktop app's start screen with the question What do you want to check, and recent checks below.">
-      </picture></a>
-      <br><sub><b>Ask</b> about any product; the answer cites what it read.</sub>
-    </td>
-    <td width="50%" valign="top" align="center">
-      <a href="https://kriko.cc/problems/safety/"><img src="docs/images/safety-reports-page.webp" alt="The kriko.cc page of product fires, explosions and shocks, listing tumble dryers with the report behind each."></a>
-      <br><sub><b>Fires, explosions and shocks</b>, by product: the reports worth knowing before you plug it in.</sub>
-    </td>
-  </tr>
-</table>
+| | |
+|---|---|
+| **Ask** about any product | A research turn reads the web, cites every page, and says when it could not find enough. |
+| **Browse offline** | 32+ categories in installed `.kpack` catalogs, searched and matched in the browser. |
+| **Compare** | Up to four products side by side, with the same checks and the source under each. |
+| **Buy with context** | Price history, seller check, "how it fits you", and a purchase ledger. |
+| **Own the data** | `~/.kriko` on your machine. No account, no analytics, no Kriko server. |
 
 ## Install the extension
 
-Kriko is extension-first: load the browser extension and run standalone in your browser, no desktop installer needed.
+Kriko is extension-first: no installer, no desktop app required.
 
-- **Chromium (Chrome, Edge, Brave)**: enable Developer mode in `chrome://extensions` and load the unpacked `extension/` folder.
-- **Firefox**: build `python packaging/build_extension.py --output kriko-firefox.xpi` and install as an add-on.
+1. **Chromium** (Chrome, Edge, Brave): open `chrome://extensions`, enable
+   Developer mode, and load the unpacked `extension/` folder.
+   **Firefox**: `python packaging/build_extension.py --output kriko-firefox.xpi`.
+2. Open extension **Settings → Catalogs** and press **Update catalogs**.
+3. Open any product page and press the toolbar button (or **Alt + K**).
 
-Then:
+The optional desktop app adds the full research workspace, price watches, and
+catalog authoring. See [Use Kriko](docs/USAGE.md).
 
-1. Open extension **Settings -> Catalogs** and click **Update catalogs** (or **Import `.kpack` file** directly).
-2. Under **Sites**, allow any listing sites (or click **Read all product pages**).
-3. Press the toolbar button or **Alt + K** on any product page.
+## How it works, in one picture
 
-The local Python CLI and API server (`kriko` / `python -m app.web`) are optional for building catalogs, running `kriko tui`, or delegating live research turns.
+```mermaid
+flowchart LR
+    page["a listing page"] --> adapter["site adapter"]
+    adapter --> keys["identity keys<br/>make=Toyota, model=Corolla"]
+    keys --> match{"match against<br/>the catalog"}
+    match -->|exact| answer["sourced problems"]
+    match -->|several| shared["what they share"]
+    match -->|close| probable["nearest, marked as a question"]
+    match -->|none| gap["nearest product<br/>and the disagreeing key"]
+```
 
-## What it does
-
-- Matches products offline from installed `.kpack` catalogs inside IndexedDB using SQLite tables (`subjects`, `subject_aliases`, `terms`, `term_aliases`, `attributes`, `relations`, `claims`, `sources`, `evidence`).
-- Searches across installed catalogs, views product dossiers in-panel, diagnoses identity matching, and keeps a local compare shortlist and doubt filter without needing any running server.
-- Shows sourced problems, exact variants, specifications, and coverage gaps beside any listing.
-- Optionally connects to a local `kriko` engine (`http://127.0.0.1:8787`) for agent research, price watches, and pack authoring (`docs/USAGE.md`).
-
-The catalog lifecycle and layering are documented in [How it works](docs/HOW_IT_WORKS.md) and [Architecture](docs/ARCHITECTURE.md).
+The engine knows no product category: a new category is a folder of data under
+`packs/`, never a code change. The rules and the reason are in
+[Architecture](docs/ARCHITECTURE.md) and [How it works](docs/HOW_IT_WORKS.md).
 
 ## The stack, measured
 
-Kriko Agent is a fixed chain — route the question, read Kriko's own records,
-research the web when they do not answer, cite the pages, then act in the app —
-and it is compared against the previous code rather than described.
-
-![Kriko stack benchmark: routing and extraction accuracy, cost per turn, and retrieval appetite](benchmarks/stack-2026-10-25-dashboard.png)
-
-- **Routing:** the product-failure question reaches the installed records on
-  **42 of 42** test messages, against 33 of 42 before. Ordinary chat and buying
-  questions do not move.
-- **Claim extraction:** **8 of 8** documents keep their expected claims, against
-  5 of 8 before. The old extractor stopped at the first 6,000 characters.
-- **One live turn:** 11.45 s, eight pages read, a corrected premise (that engine
-  has a belt, not a valve-train chain), the reader's preference saved in **For
-  you**, and **$0.0060** spent.
-- **The honest cost:** the same tokens cost about 44% less on Mercury 3, but
-  Mercury 3 can choose more searches and erase that advantage. The eager
-  profile in the product-search harness did exactly that.
-
-The full method, the small-sample caveats and the reproducible commands are in
-[the benchmark note](benchmarks/stack-2026-10-25.md). This is a measured
-development stack, not a scored quality distribution.
-
-## Your data
-
-Everything lives in `%USERPROFILE%\.kriko` on Windows (`~/.kriko` for a source
-installation): `knowledge.sqlite` holds installed catalogs, `app.sqlite` holds
-history, conversations and settings, and an update or uninstall keeps the folder.
-Nothing leaves the machine except the question a research turn sends to the
-provider you chose.
+Routing and extraction are compared against the previous code, not described:
+**42/42** product-failure questions reach the installed records, **8/8**
+documents keep their expected claims, and one live turn costs **$0.0060**. The
+method and caveats are in [the benchmark note](benchmarks/stack-2026-10-25.md).
 
 ## Build and verify
 
-Source work uses Python 3.13+, Node 22, and Bun 1.4.5.
+Python 3.13+, Node 22, Bun 1.4.5.
 
 ```bash
 tools/setup.sh
@@ -154,16 +69,21 @@ bun install --frozen-lockfile
 tools/gate.sh
 ```
 
-The gate covers Python (`ruff`, `mypy`, `pytest`), the wheel smoke build, and the
-extension JavaScript suite (`npm test`). See [Architecture](docs/ARCHITECTURE.md),
-the [extension guide](extension/README.md), and
-[report a problem](https://github.com/Berbadov/kriko/issues).
+## Docs
+
+| Read | For |
+|---|---|
+| [docs/README.md](docs/README.md) | the map: which doc answers what |
+| [Use Kriko](docs/USAGE.md) | every screen, setting, and privacy switch |
+| [How it works](docs/HOW_IT_WORKS.md) | matching, catalogs, evidence, files |
+| [Architecture](docs/ARCHITECTURE.md) | package boundaries and where to read code |
+| [Pack contract](docs/PACK_CONTRACT.md) | what a catalog contains and must declare |
+| [Kriko Agent](docs/KRIKO_AGENT.md) | the research stack, its bounds and costs |
+| [Design](docs/DESIGN.md) | colour, type, motion, and the rules the code enforces |
+| [Procurement](docs/PROCUREMENT.md) | quotes, currencies, depreciation, export |
+| [Shared access](docs/security/shared-access.md) | the password-and-code protocol |
+| [CLAUDE.md](CLAUDE.md) | how agents work here, including how to write docs |
 
 ## License
 
 [MIT](LICENSE).
-
-## Later
-
-Our own inference service, a fine-tuned model, and statistical knowledge
-extraction from forums.

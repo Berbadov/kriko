@@ -30,8 +30,7 @@
 #      no network, so a failure here is the packaging and nothing else.
 #
 # It does not prove the reader's Windows install. It proves the artifact, which
-# is the half this repository can hold itself to; the rest is in
-# `docs/INSTALL_WINDOWS.md`.
+# is the half this repository can hold itself to; the rest is in `README.md`.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

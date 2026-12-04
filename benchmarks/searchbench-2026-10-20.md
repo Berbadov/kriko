@@ -15,7 +15,7 @@ The second block reuses the nine prompts. Keep the blocks separate.
 
 F1 is a descriptive proxy from claim audits and required-fact recall.
 It does not include the separate critical-fact and source-grounding acceptance gates.
-The [method](../docs/PRODUCT_SEARCH_BENCHMARK.md) defines the arithmetic and limits.
+The method's arithmetic and limits live in `src/app/searchbench/`.
 These are model-assisted estimates from a small screening set, not a production reliability result.
 No comparison with Google was measured.
 

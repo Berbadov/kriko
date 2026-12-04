@@ -1,121 +1,95 @@
-# The architecture
+# Architecture
 
 Kriko is a local-first knowledge engine for manufactured products. One rule
-explains the layout: **the engine knows no product category.** A new category is
-data, in a folder under `packs/`. A new category is never a change to the
-engine.
+explains the whole layout: **the engine knows no product category.** A new
+category is data under `packs/`, never a change to the engine. The rule is a
+test (`src/kriko/tests/test_core_is_domain_free.py`), not a habit.
 
-The rule is a test, not a habit. `src/kriko/tests/test_core_is_domain_free.py`
-reads the engine and fails on a category word.
+```mermaid
+flowchart TD
+    ui["kriko-ui/<br/>desktop shell, over HTTP"] --> app
+    ext["extension/<br/>browser client, offline catalogs"] --> app
+    app["src/app/<br/>CLI, local HTTP API, MCP, TUI"] --> eng
+    pipe["src/app/pipeline/<br/>ledger and remediation"] --> eng
+    pipe --> packs
+    eng["src/kriko/<br/>store, ledger, lookup, ranking, research"]
+    packs["packs/<br/>category data + per-category pipeline"]
 
-## Which package may import which?
+    classDef brand fill:#1F4FFF,stroke:#86A3FF,color:#F2F5FF
+    classDef plain fill:#090E1B,stroke:#3A4156,color:#C9D1EA
+    class eng brand
+    class ui,ext,app,pipe,packs plain
+```
 
-Dependencies point down. They never point up or across.
-
-| Package | Function |
+| Package | Owns |
 |---|---|
-| `extension/` | The primary surface: reads listing pages, renders the floating panel over the dithered sunset sky, and runs offline `.kpack` lookup/search/compare standalone in the browser. |
-| `src/app/` | Optional Python interfaces: the command line (`kriko`), the local HTTP API, the MCP server, and the operator console. |
-| `src/app/pipeline/` | The drivers that run the evidence ledger of a category and repair its gaps. |
-| `src/kriko/` | The engine: the store, the lookup, the ranking, and the gates. It imports none of the others. |
-| `packs/` | One folder per category: the data, the vocabulary, the trust tiers, and the builder. |
-| `packs/<name>/pipeline/` | The evidence ledger and the grounded extraction of one category. |
+| `extension/` | The primary surface. Reads listing pages, renders the panel, and runs `.kpack` lookup/search/compare offline in the browser. |
+| `src/app/` | Optional interfaces: `kriko` CLI, local HTTP API, MCP server, operator TUI. |
+| `src/app/pipeline/` | Runs a category's evidence ledger and repairs gaps. |
+| `src/kriko/` | The engine. Imports nothing above it and knows no category. |
+| `packs/` | One folder per category: data, vocabulary, trust tiers, builder. |
+| `packs/<name>/pipeline/` | That category's ledger and grounded extraction. |
 
-Three rules keep the layout true:
+## Three invariants
 
-1. `src/kriko/` must not import a package above it. This rule carries the
-   design. An engine that knows one category ends the data-only category.
-2. Kriko reads a catalog through the store. It never imports a catalog.
-3. An upward import inside a function body is a defect. It hides the same
-   mistake.
-   `src/app/pipeline/tests/test_repo_invariants.py` enforces the rules.
+1. `src/kriko/` never imports a package above it. An engine that knows one
+   category ends data-only categories.
+2. A catalog is read through the store, never imported as a Python package.
+3. A deferred import inside a function body is the same violation, hidden.
+   `src/app/pipeline/tests/test_repo_invariants.py` enforces all three.
 
-## Where do I read for a question?
+A need from the wrong layer means the module moves — drivers to
+`src/app/pipeline/`, interfaces to `src/app/`, category-specific to
+`packs/<name>/`.
 
-| Your question | Read first |
+## Where to read
+
+| Question | Start at |
 |---|---|
-| A listing becomes a panel | `extension/content.js`, then `src/app/web/routers/analyze.py`, then `src/kriko/lookup/match.py` |
-| A problem did or did not appear | `src/kriko/lookup/rank.py`, `src/kriko/lookup/conditions.py`, `src/kriko/gates.py` |
-| What a catalog contains | `packs/drill/` (the smallest complete example), then `src/kriko/pack/manifest.py` |
-| Build and install a catalog | `src/kriko/pack/build.py`, then `src/kriko/store/packstore.py` |
-| Evidence and quotations | `packs/<name>/pipeline/ledger/`, then `src/kriko/ledger/`, then `src/app/pipeline/ledger_run.py` |
-| A refusal | `src/app/mcp_server.py`, `src/kriko/gates.py`, and the vocabulary of the catalog |
-| Standalone offline catalog | `extension/offline/sqlite.js`, then `extension/offline/catalog.js` |
-| Which model should answer, and what it costs | [MODEL_BENCHMARK.md](MODEL_BENCHMARK.md), then `src/app/modelbench/` |
+| A listing becomes a panel | `extension/content.js` → `src/app/web/routers/analyze.py` → `src/kriko/lookup/match.py` |
+| A problem did or did not appear | `src/kriko/lookup/rank.py`, `conditions.py`, `src/kriko/gates.py` |
+| What a catalog contains | `packs/drill/` (smallest example) → `src/kriko/pack/manifest.py` |
+| Build and install a catalog | `src/kriko/pack/build.py` → `src/kriko/store/packstore.py` |
+| Evidence and quotations | `packs/<name>/pipeline/ledger/` → `src/kriko/ledger/` → `src/app/pipeline/ledger_run.py` |
+| A refusal | `src/app/mcp_server.py`, `src/kriko/gates.py`, the catalog's vocabulary |
+| Offline browser lookup | `extension/offline/sqlite.js` → `extension/offline/catalog.js` |
+| Entry points | `extension/background.js`, `src/app/cli.py`, `src/app/web/app.py` |
 
-Start with these files:
+## Commands
 
-| Package | Read first |
+| Command | Does |
 |---|---|
-| `extension/` | `extension/background.js`, then `extension/offline/catalog.js`, then `extension/hover_lite/hover_lite.js` |
-| `src/app/` | `src/app/cli.py`, then `src/app/web/app.py` |
-| `src/app/pipeline/` | `src/app/pipeline/ledger_run.py` |
-| `src/kriko/` | `src/kriko/store/packstore.py` |
-| `packs/` | `packs/drill/` |
+| `kriko` | Install, build, list, look up a catalog |
+| `kriko tui` | Operator console |
+| `python -m app.web` | Local API on `127.0.0.1:8787` (`/api/docs`) |
+| `python -m app.mcp_server` | MCP server for an external agent |
+| `python -m app.pipeline.ledger_run` | Ledger stages |
+| `python -m app.pipeline.panel` | Spend, coverage, recent runs |
+| `python -m app.pipeline.process` | One product, end to end |
+| `kriko build packs/<name>` | Folder → `.kpack` |
 
-## Which command starts what?
+The desktop shell is a supervisor, not a second engine: it starts the sidecar,
+which binds a free port and prints `KRIKO_PORT <n>`, then polls `/api/health`.
+Closing the window hides it; the tray quits.
 
-| Command | Function |
-|---|---|
-| `kriko` | The command line: install, build, list, and look up a catalog |
-| `kriko tui` | The operator console |
-| `kriko model-bench` | Measure models on a fixed corpus: tokens, fabrication, abstention. Writes a JSON, two CSVs and a report. See [MODEL_BENCHMARK.md](MODEL_BENCHMARK.md) |
-| `python -m app.modelbench` | The same benchmark without the `kriko` command. `list`, `plan`, `run` |
-| `python -m app.mcp_server` | The MCP server, for an agent that reads by itself |
-| `python -m app.pipeline.ledger_run` | The ledger stages |
-| `python -m app.pipeline.panel` | The spend, the coverage, and the recent runs |
-| `python -m app.pipeline.process` | One product from end to end |
-| `python -m app.web` | The local API on `http://127.0.0.1:8787`. The interactive API is at `/api/docs`. |
-| `python -m packs.<name>.build` | The build of one catalog |
-| `python -m packs.<name>.coverage` | The coverage report of one catalog |
+## Two databases, on purpose
 
-The sidecar is the engine as a child process. It selects a free port and prints
-`KRIKO_PORT <n>` as its first line. The Tauri shell polls `/api/health` until the
-engine answers.
+| File | Holds | Survives a catalog removal |
+|---|---|---|
+| `~/.kriko/knowledge.sqlite` | Catalogs: products, claims, sources | Only that catalog's rows go |
+| `~/.kriko/app.sqlite` | History, settings, saved pages | Yes |
 
-Kriko uses two databases on purpose. The engine store is
-`~/.kriko/knowledge.sqlite`, and the history and the settings are
-`~/.kriko/app.sqlite`. The removal of a catalog must not remove your history,
-and your history must not change the digest of a catalog.
+Interface state never enters the engine schema, and history never changes a
+`content_digest`. `/api/health` reports both.
 
 ## Run the tests
 
-Set up a working tree once:
-
 ```bash
-tools/setup.sh
+tools/setup.sh        # once; never touches ~/.kriko
+tools/gate.sh         # everything
+tools/gate.sh py      # version, ruff, mypy, pytest
+tools/gate.sh node    # extension suites
 ```
 
-Then run the gate before each push and each merge:
-
-```bash
-tools/gate.sh          # everything
-tools/gate.sh py       # the Python suite only
-tools/gate.sh node     # the JavaScript suite only
-tools/gate.sh tauri    # the desktop shell only
-tools/gate.sh wheel    # the shipped wheel only
-```
-
-On Windows, use `.venv\Scripts\python.exe` in place of `.venv/bin/python`. The
-gate holds these stages: the version strings, ruff, mypy three times, pytest,
-the shipped wheel, the JavaScript suite, and the Rust check and tests of the
-desktop app. `pytest.ini` fixes the test folders.
-
-To run the Python suite alone:
-
-```bash
-.venv/bin/python -m pytest
-```
-
-## Build and install a catalog
-
-```bash
-kriko build packs/<name>     # a folder becomes a .kpack file
-kriko packs                  # the installed catalogs
-kriko install <file.kpack>   # add one
-```
-
-## Build the desktop app
-
-The installer recipe, the macOS build, and the artifacts are in
-[kriko-ui/README.md](../kriko-ui/README.md).
+`pytest.ini` fixes the test paths: run `python -m pytest` bare, never with a
+directory, or whole suites are skipped silently.

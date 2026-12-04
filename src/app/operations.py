@@ -1,8 +1,8 @@
 """Recording what an agent is doing, while it does it.
 
 An **operation** is one unit of agent-driven work on the knowledge — research,
-an agenda batch, a pack authored, a re-check, a read. `docs/AGENT_OPERATIONS.md`
-holds the vocabulary; this module is the recorder behind it.
+an agenda batch, a pack authored, a re-check, a read. This module holds the
+vocabulary and is the recorder behind it.
 
 **Why it exists.** B121 made a run that *Kriko starts* visible while it runs.
 But the door the reader actually prefers is their own coding agent talking to

@@ -234,30 +234,37 @@ A need from the wrong layer means moving the module (drivers to
 `app/pipeline/`, interfaces to `app/`, category-specific to
 `packs/<name>/`). See `docs/ARCHITECTURE.md`.
 
-## Documentation map
+## Writing docs
 
-| Doc | For | Status |
-|-----|-----|--------|
-| `README.md` | overview, quickstart, what a catalog is | current |
-| `packs/<name>/README.md` | one catalog's coverage and its own bar | current |
-| `CLAUDE.md` | agent principles and working rules | current |
-| `docs/DOCTRINE.md` | request to done, kept lean: what was asked, done-ness, tests, PR proof; then setup, branches, commits, the gate | current, read first |
-| `docs/ARCHITECTURE.md` | reading map, package ownership | current |
-| `docs/USAGE.md` | operating the stack and growing knowledge | current |
-| `docs/HOW_IT_WORKS.md` | matching, catalog lifecycle, a run, layering | current |
-| `docs/STYLE.md` | how these documents are written | current |
-| `docs/INSTALL_WINDOWS.md` | Windows install including the extension permission | current |
-| `docs/INSTALL_MACOS.md` | macOS install on Apple Silicon: the disk image, Gatekeeper, building it | current |
-| `docs/PACK_CONTRACT.md` | what a catalog contains, must and may | current |
-| `docs/PROCUREMENT.md` | the Estimate's quotes, VAT, currencies, depreciation and accounting columns | current |
-| `docs/KRIKO_AGENT.md` | the built-in research stack: its bounds, its search dial, what a buying answer owes | current |
-| `docs/security/shared-access.md` | the password-and-code protocol, the trial, and what neither protects | current |
-| `docs/design/kriko-agent-first.md` | the app arranged around the Kriko Agent: what exists, what changes | a proposal, dated 2026-10-23 |
-| `docs/AGENT_OPERATIONS.md` | operation vocabulary, the harness protocol, open questions | a note, dated 2026-09-14 |
-| `kriko-ui/README.md` | the desktop app: engine supervision, screens, installer | current, hand-built |
+A doc is a tool, not a record. Five rules, checked by `tools/check_docs.py` in
+the gate:
 
-The map names what is here. It used to name `docs/BRAND.md`, `docs/INTERNALS.md`,
-`docs/PROTOCOL.md`, `docs/GLOSSARY.md` and `docs/UPDATE_PROTOCOL.md` as current:
-all five were deleted by the `reset` commit and do not exist, while this file
-went on citing them for two months. If a document is wanted back, restore it —
-a row in this table is not a document.
+1. **One page, one job.** If it needs two, split it.
+2. **Answer first.** The first screen is one sentence, then a table, diagram,
+   or screenshot. No preamble, no history.
+3. **Point, don't copy.** Name the file, command, or test that owns a fact. A
+   second copy goes stale; code is the source.
+4. **Visual before prose.** Table, `mermaid` diagram, screenshot, command — in
+   that order.
+5. **Delete, don't date.** When a plan ships or dies, delete the page in the
+   same change. `docs/` holds no archive, no dated plan, and no audit.
+
+Hard limits: `docs/*.md` ≤ 150 lines, `README.md` ≤ 100. Links are relative and
+must resolve. `CHANGELOG.md` is the release record; `git log` is the history.
+
+| Doc | For |
+|---|---|
+| `README.md` | what Kriko is, install, and the map |
+| `docs/README.md` | the doc index and these rules |
+| `docs/DOCTRINE.md` | request to done; read first for any code change |
+| `docs/ARCHITECTURE.md` | package ownership and where to read |
+| `docs/USAGE.md` | every screen, setting, and privacy switch |
+| `docs/HOW_IT_WORKS.md` | matching, catalog growth, checks, files |
+| `docs/PACK_CONTRACT.md` | what a catalog must and may contain |
+| `docs/KRIKO_AGENT.md` | the research stack, bounds, dials, cost |
+| `docs/DESIGN.md` | colour, type, motion, layout, enforced rules |
+| `docs/PROCUREMENT.md` | quotes, VAT, depreciation, export |
+| `docs/security/shared-access.md` | the password-and-code protocol |
+| `packs/<name>/README.md` | one catalog's coverage and its own bar |
+
+If a document is wanted back, restore it: a row in this table is not a document.

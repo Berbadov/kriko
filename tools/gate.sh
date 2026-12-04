@@ -23,7 +23,7 @@
 #     tools/gate.sh wheel    # just: does the artifact we ship actually import
 #     tools/gate.sh node     # just the JavaScript extension suite
 #
-# With no argument the stages run: py, node, wheel.
+# With no argument the stages run: py, node, docs, wheel.
 # A failed stage stops the run and the gate names it. Inside the python stage the
 # order is cheap-first: version, ruff, the three mypy runs, then pytest.
 #
@@ -89,8 +89,8 @@ export PYTHON
 
 only="${1:-all}"
 case "$only" in
-    all|py|wheel|node) ;;
-    *) echo "unknown gate: $only (expected: all, py, node, wheel)" >&2; exit 2 ;;
+    all|py|wheel|node|docs) ;;
+    *) echo "unknown gate: $only (expected: all, py, node, docs, wheel)" >&2; exit 2 ;;
 esac
 
 # pytest workers. Two by default, so a run does not take every core while the
@@ -150,6 +150,10 @@ gate_pytest() {
         echo "pytest-xdist is not installed in $PYTHON, so pytest runs serially (pip install -e '.[dev]' adds it)."
         "$PYTHON" -m pytest
     fi
+}
+
+gate_docs() {
+    "$PYTHON" tools/check_docs.py
 }
 
 gate_py() {
@@ -265,7 +269,7 @@ summary() {
     local wall="$1" n
     local -a failed=() skipped=()
     printf '\n\033[1m── gate summary\033[0m\n'
-    for n in py wheel node; do
+    for n in py wheel node docs; do
         [ -n "${verdict_of[$n]:-}" ] || continue
         printf '  %-7s %-16s %s\n' "$n" "${verdict_of[$n]}" "$(fmt_ms "${took_ms[$n]}")"
         # 3 is "this stage could not run a real check" — reported, and never a
@@ -300,7 +304,7 @@ summary() {
 # It runs alone afterwards, where it can neither starve a test nor leave a
 # half-built copy for one to find.
 run_all_concurrently() {
-    local -a stages=(py node)
+    local -a stages=(py node docs)
     local -A name_of=() started=()
     local n rc done_pid remaining t0 verdict
     t0=$(now_ms)
@@ -347,7 +351,7 @@ run_all_concurrently() {
 run_all_in_order() {
     local n t0 s rc
     t0=$(now_ms)
-    for n in py wheel node; do
+    for n in py wheel node docs; do
         current_stage=$n
         s=$(now_ms)
         # The exit code was being dropped here (`verdict_of[$n]=passed` whatever

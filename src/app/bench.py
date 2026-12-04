@@ -7,7 +7,7 @@ spread across rows that could not be compared. `app/modelbench/` re-keys the
 same controlled corpus by **candidate** (one model, reached one way), holds the
 brief byte-identical across candidates, and reports tokens per correct answer
 beside a fabrication rate. Its command is `python -m app.modelbench` (or
-`kriko model-bench`) and its design is `docs/MODEL_BENCHMARK.md`.
+`kriko model-bench`) and its design is `src/app/modelbench/report.py`.
 
 What stays here is the genuinely different question: measuring the research
 pipeline over the reader's *installed packs* (`specific`, `bulk`, `validation`),
@@ -17,7 +17,7 @@ nothing that already calls it breaks — but for a decision about a model, read
 
 *"Some very specific cases and cost measurements to understand how different
 agents perform."* — B111, and it is the row everything else in
-`docs/AGENT_OPERATIONS.md` waits on. Choosing how an operation should spend a
+`src/app/operations.py` waits on. Choosing how an operation should spend a
 model (B123) is a question about ratios, and a ratio is a measurement or it is
 a guess. Deciding whether a coding-agent CLI can be driven as a function at all
 (B124) is the same measurement asked of two planes.
