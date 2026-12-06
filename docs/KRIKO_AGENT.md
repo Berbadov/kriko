@@ -1,118 +1,102 @@
 # Kriko Agent
 
-The app's fixed hosted research stack: **Mercury 3** plans and writes;
-**DeepSeek Search and Fetch** supply evidence. It appears under **Settings →
-Agents** once both keys exist. This page is the contract, not the history.
+Kriko Agent is the built-in research agent. Mercury 3 plans and writes. DeepSeek Search and Fetch supply the web pages.
+Kriko Agent runs in the local engine (`src/app/providers/kriko_agent.py`). It needs both keys.
 
 ```text
-question → scope → search plan → read pages → extract with quotes → answer
-              │                         │
-              └ retrieval pool, cap     └ quote check, then entailment if on
+question -> scope -> search plan -> read pages -> extract with quotes -> answer
+              |                          |
+              scope sets the call cap    quote check, then entailment gate if on
 ```
 
 ## Keys
 
-```bash
-MERCURY_API_KEY=...    # Settings → Keys, or ~/.kriko/env
-DEEPSEEK_API_KEY=...   # writes and plans; receives the brief and supplied evidence
-```
+| Variable | Provider | Used for |
+|---|---|---|
+| `MERCURY_API_KEY` | Mercury | The model that plans and writes. |
+| `DEEPSEEK_API_KEY` | DeepSeek | Search and page fetch. |
 
-Kriko Agent is pinned to Mercury 3 so a per-agent preference cannot silently
-change the benchmarked stack: temperature 0.5, a 1M-token context window, 16,384
-output tokens (32,768 when authoring a whole catalog). Reasoning counts against
-the same ceiling.
+Kriko reads each key from the environment, then from `~/.kriko/env`.
 
-Requests are coalesced, four at a time, paced at 0.21s per process to stay under
-DeepSeek's 5-QPS account limit. Successful searches cache 15 minutes and fetched
-pages one hour in `~/.kriko/cache/kriko-agent.sqlite3` (max 500 entries, no
-keys). The brief is clipped to 32,000 characters and the newest 24,000 characters
-of chat travel with it.
+## Fixed settings
+
+Kriko Agent uses Mercury 3 only. A setting cannot change the model.
+
+| Setting | Value |
+|---|---|
+| Temperature | 0.5 |
+| Context window | 1,000,000 tokens |
+| Output per answer | 16,384 tokens. 32,768 tokens when the agent writes a whole catalog. |
+| Retrieval | 4 requests at once, at least 0.21 seconds between requests |
+| Search cache | 15 minutes |
+| Page cache | 60 minutes |
+| Cache size | 500 entries, in `kriko-agent.sqlite3` in the `cache` folder next to `app.sqlite` |
+| Brief | Clipped to 32,000 characters. The chat history in it is at most 24,000 characters. |
 
 ## Bounds of one turn
 
-Every bound ends the turn with a sentence, never silence.
-
 | Bound | Value | At the bound |
 |---|---|---|
-| Turn deadline | 120s | The next retrieval is refused; the deadline is the reason |
-| Mercury request | `min(45s, time left)` | Stream cut, error carried in the reply |
-| One DeepSeek call | `min(10s, (time left − 1.5) / 3)` | That call reports "did not answer in time"; the turn continues |
-| Tool rounds | 4 (5 when a scope asked for more) | "Exceeded the web research round limit" |
-| Tool calls | 12; dial 3/5/8 unless a scope resized it | "Requested web access after its tool budget ended" |
-| Response ceiling | 16,384 tokens (32,768 authoring) | A cut-off answer is kept where it can be, refused where it cannot |
-| Waiting on a tool | `time left + 1s`, then cancelled | "The search service did not answer in time" |
-| Retrieval pool | 4 at once, 0.21s pacing | Queued, not dropped |
-
-The pool is not joined on the way out: an abandoned worker ends on its own.
-Joining it is what turned one slow socket into a stuck job.
-
-Every retrieval reports one line through `on_step` — `searching: <query>`,
-`search (cached): <query>`, `3 result(s): <query>`, `search failed: <query>`, or
-the trial count — so the run log moves while the turn runs.
+| Turn deadline | 120 seconds | Kriko refuses the next retrieval. |
+| Mercury request | The smaller of 45 seconds and the time left | The request ends. |
+| One DeepSeek call | The smaller of 10 seconds and (time left minus 1.5) divided by 3 | The call reports that it did not answer in time. The turn continues. |
+| Tool rounds | 4. 5 when the scope asks for more. | "Mercury exceeded the web research round limit" |
+| Tool calls | At most 12. At least 3. | "Mercury requested web access after its tool budget ended" |
+| Output | 16,384 tokens (32,768 when authoring) | A truncated answer is an error. |
 
 ## Scope before search
 
-One tool-less Mercury call (`scope_for`, ≤ 20s) names the product's complexity
-and up to eight aspects that each need evidence. It sizes three things only:
+One call without tools (at most 20 seconds) names the complexity of the product and up to eight aspects that need evidence. The complexity is simple, moderate or complex.
 
-| It sets | Effect |
+| The scope sets | Effect |
 |---|---|
-| Retrieval pool | Dial + 0/2/4, never more than one per aspect + 1, floor 3, ceiling 12 |
-| Finding cap | 4 / 6 / 10 risks, most serious first |
-| Checklist | Each aspect and its query, to cover before answering |
+| Search-call cap | The smaller of two numbers: the dial cap plus 0, 2 or 4 (simple, moderate, complex), and one call for each aspect plus one. At most 12. At least 3. |
+| Finding cap | 4, 6 or 10 findings. |
 
-It **fails open**: a timeout, error, or unreadable scope is `None`, the run says
-so, and the dial alone applies.
+The scope fails open. A timeout or an unreadable scope leaves the dial alone, and the run goes on.
 
 ## Dials
 
-| Dial | Values | Sets |
-|---|---|---|
-| Thoroughness | Low / Default / High | Search-call ceiling 3/5/8; results per search 2/4/5 |
-| Validation sensitivity | 0–100% | Quotes of 8–20 characters; ≥ 80% also requires an exact case-sensitive quote |
-| Web search | Agent's own (default) / Kriko's | Who searches and reads |
+Set a dial with `PUT /api/prefs` on the local engine. The range is 0 to 100. The default is 50.
 
-Kriko's web search is experimental. The default is the agent's own, because its
-quotes cannot be checked against pages Kriko did not fetch. A CLI with no web
-tools (codex, mistral-vibe) is searched for by Kriko regardless, and the run says
-the dial asked otherwise.
+| Setting | Effect |
+|---|---|
+| `kriko_agent_thoroughness` | Search-call cap from 3 (value 0) to 8 (value 100). Results for each search from 2 to 5. |
+| `kriko_agent_validation_sensitivity` | Minimum quote length from 8 characters (value 0) to 20 characters (value 100). At 80 or more, a quote must also match the source text exactly. |
 
 ## Source kinds
 
-The `search` tool takes `kind` from a closed vocabulary — forums, reviews,
-recalls, manufacturer, video, news. The prompt says to decide the kind before
-searching, put that kind's word in the query, and use more than one kind for a
-consequential question. An unknown kind is refused.
+The `search` tool takes a `kind` argument from a closed list.
 
-## What it may change in the app
+| Kind | Source |
+|---|---|
+| `forums` | Owner forums and discussion threads |
+| `reviews` | Professional reviews and long-term tests |
+| `news` | News reports |
+| `recalls` | Recalls, service bulletins and official notices |
+| `manufacturer` | The documentation of the manufacturer |
+| `video` | Video reviews and teardowns |
 
-The agent has three named actions and no others. They arrive as tool calls
-(`reply.actions`, `src/app/agentactions.py`); the answer's prose never creates
-one.
+The prompt tells the agent to name the kind before it searches. It also tells the agent to use more than one kind for a consequential question.
 
-| Action | Does | Press needed |
+## Actions in the app
+
+The agent has three named actions (`src/app/agentactions.py`). The text of an answer never creates an action.
+
+| Action | Effect | Needs a press |
 |---|---|---|
-| `remember` | Adds one lasting preference to **For you** | No; removable there |
-| `open` | Opens a screen the reader asked to see | Yes |
-| `start_quick_look` | Starts one Quick Look and saves its risks | Yes; it spends credits |
+| `remember` | Saves one lasting preference in the profile. | No |
+| `open` | Opens a screen. | Yes |
+| `start_quick_look` | Starts one Quick Look. It spends credits. | Yes |
 
-A new spending or installing action comes back as `proposed`, and its screen runs
-it only on a press. Page text cannot spend credits or change an installed
-catalog.
-
-## Buying questions
-
-A buying turn identifies the product, researches the gaps, then names one. The
-answer owes: the product it is about, the price it saw, what makes it fit the
-reader's stated needs, and what would change the pick. It says when the evidence
-is thin instead of guessing.
+An action that spends credits comes back as `proposed`. Page text cannot spend credits.
 
 ## Cost
 
-Reported from Mercury's own token usage and the model catalogue's rates;
-DeepSeek is estimated at $0.00075 per successful request. If Mercury omits usage,
-the total is **unknown**, never a partial amount presented as the cost.
+| Item | Rate |
+|---|---|
+| Mercury 3 input | 0.10 USD per million tokens |
+| Mercury 3 output | 0.35 USD per million tokens |
+| DeepSeek search or fetch | 0.00075 USD per request |
 
-Provider rules live at [Inception](https://docs.inceptionlabs.ai/) and the
-[DeepSeek Search guide](https://api-docs.deepseek.com/guides/search/). The code
-is `src/app/providers/apiagent.py` and `src/app/providers/agentplan.py`.
+The rates are in `src/app/models.toml`. They are estimates. The invoice of the provider is the real cost.

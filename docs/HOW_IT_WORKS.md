@@ -1,93 +1,70 @@
 # How Kriko works
 
-Four things: how a page finds its catalog, how a catalog grows, what a check
-does, and where the files live.
+This page explains four things: how a page finds its catalog, how a catalog grows, how Kriko checks a finding, and where the files are.
 
 ## How a page finds its catalog
 
-Kriko never matches a listing title. A site adapter turns the page into
-**identity keys** (`make=Toyota`, `model=Corolla`, `year=2019`), and the engine
-compares those keys with every product in the catalog.
+Kriko does not match the title of a listing. A site adapter turns the page into identity keys, for example `make=Toyota`, `model=Corolla` and `year=2019`.
+Kriko compares these keys with every product in the catalog.
 
-| Result | Meaning | What you see |
+| Result | Meaning | What the panel shows |
 |---|---|---|
-| **Recognised** | Page and one product agree on every key | That product's problems |
-| **One of several** | Every key fits more than one product | Only what they share, plus the list |
-| **Probably** | The nearest product is close, not exact | Its problems, marked as a question |
-| **Not recognised** | No product is close | The nearest product and the key that disagrees |
+| Recognised | The page and one product agree on every key. | The problems of that product. |
+| One of several | The keys fit more than one product. | What the products share, and the list. |
+| Probably this one | The nearest product is close but not exact. | Its problems, marked as a question. |
+| Not recognised | No product is close. | The nearest product and the key that disagrees. |
 
-The catalog sets its own limits (`match_floor`, `match_probable` in
-`gates.yaml`). `POST /api/diagnose/identity` returns the full comparison; the
-panel shows the short form.
+Each catalog sets its own limits with `match_floor` and `match_probable` in its `vocabulary/gates.yaml`.
+`POST /api/diagnose/identity` on the local engine returns the full comparison. The panel shows the short form.
 
 ## How a catalog grows
 
-1. You name a product category.
-2. An agent studies it and proposes a data-only draft.
-3. Kriko writes the draft. You read it, then install, extend, or discard it.
+1. An agent studies a product category and writes a draft. A draft holds data only.
+2. Kriko writes the draft files into `~/.kriko/drafts/<slug>/`. The file names are fixed.
+3. You read the draft. Then you install it, amend it or discard it (`kriko drafts`).
 
-An agent cannot put executable code in a draft: Kriko writes every file and the
-names are fixed.
+An agent cannot put executable code in a draft. A draft cannot hold `build.py`, `coverage.py` or `pipeline/`.
 
-A **quick look** is raw material too. It already has sources and quotes, so a
-product the catalog lacks can be filed from it (`categorypack.add_subject`). A
-catalog shared between readers is the sum of their grounded quick looks, and
-every claim still carries its page and quote.
+A Quick Look is a second source of catalog data. It already has sources and quotes. Kriko files the Quick Look of a product that the catalog lacks when the Quick Look read every identity key.
+Every claim in a shared catalog keeps its page and its quote.
 
-Classification of a saved look runs deterministic checks first. When they
-abstain, the agent selected in **Agents** proposes a category with exact
-evidence phrases; Kriko validates the catalog id, title scope, confidence, and
-quoted phrases before accepting it. An uncertain result keeps the reason and the
-leading candidates, so a later reader can see why it abstained.
+## How Kriko checks a finding
 
-## What a check does
-
-| Stage | Work |
+| Check | Result |
 |---|---|
-| Discovery | Plan searches, collect pages |
-| Extraction | Read each page, copy each quotation |
-| Ingestion | Prove each quotation is in its page, then apply the catalog's bar |
-| Ledgering | Record every refusal and its reason |
+| Quote check | Kriko refuses a quote that is not in the page that the agent read. |
+| Pack gate | Kriko applies the gates of the catalog (`vocabulary/gates.yaml`) to each claim. |
+| Refusal | Each refusal names the reason. |
 
-Kriko refuses a quote that is not in the page the agent read, and a figure with
-no source. Every refusal names the correction. Without refusals, a check that
-keeps nothing looks like a check that keeps everything.
+A run that reaches its cost limit keeps the work that it finished.
 
-A check that hits its cost limit keeps its finished work; it is stopped, not
-failed.
+### Evidence gate
 
-### The evidence gate
-
-A quote proves a sentence is on a page. It does not prove the claim is what the
-sentence says. So a quoted claim is also read against the page by a small
-entailment model (premise: the quote widened to its passage; hypothesis: the
-claim).
+A quote proves that a sentence is on a page. It does not prove that the claim is what the sentence says.
+The evidence gate asks a small entailment model. The premise is the quote, widened to its passage. The hypothesis is the claim.
 
 | Verdict | Decision | Result |
 |---|---|---|
-| entailment ≥ threshold | **accept** | Claim enters, verdict and score kept on its evidence |
-| contradiction | **drop** | Claim is refused; the run says the source says the opposite |
-| neutral or weak | **flag** | Claim is held out, named in the log and coverage report for re-sourcing |
+| Entailment at or above the threshold (default 0.70) | Accept | The claim enters the catalog. The verdict and the score stay on its evidence. |
+| Contradiction | Drop | Kriko refuses the claim. The run says that the source says the opposite. |
+| Neutral, or entailment below the threshold | Flag | Kriko holds the claim out. The log names it. |
 
-It is **off** unless configured — the installer carries no model. With no `nli`
-extra, `KRIKO_NLI_MODEL=off`, or a checkpoint that will not load, claims pass
-through marked `nli: unchecked`.
+The gate runs only where the `nli` extra is installed. Kriko ships no model.
+Without the extra, with `KRIKO_NLI_MODEL=off`, or with a checkpoint that does not load, claims pass through marked `nli: unchecked`.
 
-```bash
-pip install "kriko[nli]"
-set KRIKO_NLI_MODEL=cross-encoder/nli-deberta-v3-small   # KRIKO_NLI_ACCEPT=0.70
-```
+1. Install the extra: `pip install "kriko[nli]"`.
+2. Optional: set the environment variable `KRIKO_NLI_MODEL` to another checkpoint. The default is `cross-encoder/nli-deberta-v3-small`.
+3. Optional: set `KRIKO_NLI_ACCEPT` to change the threshold.
 
-## Where the files live
+## Where the files are
 
-| Path | Contents | Survives catalog removal |
+| Path | Content | Survives the removal of a catalog |
 |---|---|---|
-| `~/.kriko/knowledge.sqlite` | Catalogs: products, problems, sources | That catalog's rows do not |
-| `~/.kriko/app.sqlite` | History, settings, saved pages | Yes |
-| `~/.kriko/models.toml` | Price of each model (editable) | Yes |
-| `~/.kriko/drafts/` | Agent drafts, before install | Yes |
-| `~/.kriko/env` | Research keys from Settings | Yes |
-| `~/.kriko/extension/` | Prepared browser extension | Yes |
+| `~/.kriko/knowledge.sqlite` | Catalogs: products, claims, sources. | No. Only the rows of that catalog go. |
+| `~/.kriko/app.sqlite` | History, settings, saved pages. | Yes |
+| `~/.kriko/models.toml` | The price of each model. You can edit it. | Yes |
+| `~/.kriko/drafts/` | Agent drafts before install. | Yes |
+| `~/.kriko/env` | Provider keys. | Yes |
+| `~/.kriko/extension/` | The prepared browser extension. | Yes |
 
-Two databases on purpose: removing a catalog must not remove history, and
-history must not change a catalog digest. `/api/health` reports both.
+The engine uses two databases on purpose. Removing a catalog must not remove history. History must not change a catalog digest.
