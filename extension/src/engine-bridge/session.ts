@@ -1,5 +1,6 @@
 import { ProviderError } from '@engine/providers';
 
+import { applyAffiliates } from '../ads/affiliate';
 import type { Settings } from '../providers/types';
 
 const SESSION_KEY = 'kriko.session.v1';
@@ -168,6 +169,7 @@ export async function createSession(settings: Settings, force = false): Promise<
     at: Date.now(),
   };
   await saveSession(session);
+  await applyAffiliates(body.affiliates);
   return session;
 }
 
@@ -193,6 +195,7 @@ export async function refreshAccount(settings: Settings): Promise<StoredSession 
       at: Date.now(),
     };
     await saveSession(next);
+    await applyAffiliates(body.affiliates);
     return next;
   } catch {
     return session;
@@ -241,5 +244,6 @@ export async function signInWithGoogle(settings: Settings, clientId: string): Pr
     at: Date.now(),
   };
   await saveSession(session);
+  await applyAffiliates(body.affiliates);
   return session;
 }

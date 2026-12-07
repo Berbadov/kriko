@@ -83,8 +83,10 @@ Internal rules; no user-facing pledge copy.
   test fails if `src/ads/**` imports engine/chat/history modules or if
   `src/engine/**` imports ads.
 - Outbound links pass the engine's `cleanOutboundUrl()` (`src/engine/outboundUrl.ts`):
-  `utm_*`, affiliate and partner identifiers are stripped, and known redirect
-  wrappers are unwrapped before a link reaches the DOM. The extension's network
+  `utm_*`, affiliate and partner identifiers are stripped, and known affiliate
+  redirectors are unwrapped before a link reaches the DOM. Only an absolute
+  `http` or `https` target is followed. A shop's own `url`, `u` or `dl`
+  parameter is never followed. The extension's network
   names (`awc`, `ref`, `awinaffid`, `awinmid`, `awinid`, `cj_aid`, `cj_pid`,
   `pe_cid`, `sc_cid`, `zanpid`) live in the engine's tracking list rather than in
   an extension-local copy.
@@ -92,20 +94,22 @@ Internal rules; no user-facing pledge copy.
 
 ## Affiliate links
 
-Build-time only, no user setting: `WXT_AFFILIATE_AMAZON` maps an Amazon host to
-an Associates `tag`, `WXT_AFFILIATE_DEEPLINK` maps a retailer host to a deeplink
-prefix, both read through `import.meta.env` and both absent by default, which
-leaves every link unchanged. `affiliateUrl()` (`src/ads/affiliate.ts`) matches
-the host and its subdomains, keeps every existing parameter, and refuses a URL
-that already carries someone else's affiliate parameters (`tag`, `ascsubtag`,
-`aff_id`, `admitad`, an affiliate `utm_source`, or a known network deeplink).
-The panel applies it — after the engine's `cleanOutboundUrl()` — only to shop
-links it renders itself: inline answer links, answer product cards, the source
-sheet, Compare results and Tracking rows. Never inside web pages, never in a
-content script, never as a redirect. A rewritten link gets
-`rel="noopener noreferrer sponsored"`, and the answer or view shows one
-disclosure line ("Kriko may earn a commission from shop links.") when at least
-one link was rewritten.
+The gateway owns the rules. It reads `KRIKO_AFFILIATE_RULES` and sends the valid
+rules as `affiliates` in the `/v1/session` and `/v1/me` bodies.
+
+| Item | Rule |
+|---|---|
+| Rule format and check | `../shared/affiliate.ts`. It is a copy of `kriko-mobile-app/shared/affiliate.ts`. Keep the two files the same. |
+| Rule store | `src/ads/affiliate.ts`. It keeps the rules in memory and in `kriko.affiliates.v1`. A body without `affiliates` keeps the stored rules. An empty list removes them. |
+| Shown link | `cleanOutboundUrl()` only. The `href` never carries Kriko's tag. |
+| Opened link | `ShopLink` (`src/ui/ShopLink.tsx`) adds the tag on a left or middle click and opens the tagged link in a new tab. |
+| Disclosure | `AffiliateNote` shows "Kriko may earn a commission from some shop links. It does not change what Kriko shows." when one of the shown links gets the tag. |
+| Privacy text | Settings, "Privacy", "Shop links". |
+
+The panel uses `ShopLink` for inline answer links, answer product cards, the
+source sheet, Compare results and Tracking rows. Each of these places shows an
+`AffiliateNote`. Other links open clean and untagged. The panel never changes a
+link inside a web page or a content script, and never adds a redirect.
 
 ## AI routes
 

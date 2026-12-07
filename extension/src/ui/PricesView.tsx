@@ -8,7 +8,7 @@ import { checkDueWatches } from '../prices/check';
 import { addWatch, loadWatches, removeWatch, updateWatch } from '../prices/store';
 import type { Settings } from '../providers/types';
 import { sendMessage, type PageReadResult } from '../lib/messaging';
-import { shopLink, affiliateNote } from './links';
+import { AffiliateNote, ShopLink } from './ShopLink';
 
 const INTERVALS = [1, 6, 12, 24, 72, 168];
 
@@ -151,7 +151,6 @@ export function PricesView(props: {
           {watches.map((watch) => {
             const { lowest, change } = detail(watch);
             const locale = tr ? 'tr-TR' : 'en-GB';
-            const link = watch.url ? shopLink(watch.url) : null;
             return (
               <div className="watch-row" key={watch.id}>
                 <div className="grow stack" style={{ gap: 4 }}>
@@ -159,8 +158,8 @@ export function PricesView(props: {
                   <span className="sub">
                     {watch.lastPrice !== null ? `${watch.lastPrice} ${watch.currency}` : (tr ? 'henüz fiyat yok' : 'no price yet')}
                     {' · '}
-                    {link
-                      ? <a href={link.url} target="_blank" rel={link.affiliate ? 'noopener noreferrer sponsored' : 'noopener noreferrer'}>{watch.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)}</a>
+                    {watch.url
+                      ? <ShopLink url={watch.url}>{watch.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)}</ShopLink>
                       : (tr ? 'tüm pazar' : 'whole market')}
                     {change !== 0 && <b className={change > 0 ? 'price-down' : 'price-up'}> {change > 0 ? '▼' : '▲'} {Math.abs(change)}%</b>}
                   </span>
@@ -186,9 +185,7 @@ export function PricesView(props: {
           })}
         </div>
       )}
-      {watches.some((watch) => watch.url && shopLink(watch.url).affiliate) && (
-        <p className="hint affiliate-note">{affiliateNote(tr)}</p>
-      )}
+      <AffiliateNote urls={watches.flatMap((watch) => (watch.url ? [watch.url] : []))} tr={tr} />
     </main>
   );
 }

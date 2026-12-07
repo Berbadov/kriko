@@ -44,12 +44,19 @@ function isTracking(name: string): boolean {
   return TRACKING_PARAMS.has(key) || key.startsWith('utm_') || key.startsWith('pk_') || key.startsWith('mtm_');
 }
 
+function isAffiliateHost(hostname: string): boolean {
+  const host = hostname.replace(/^www\./, '').toLowerCase();
+  return AFFILIATE_HOSTS.some((known) => host === known || host.endsWith(`.${known}`));
+}
+
+/** Only a known affiliate redirector is unwrapped: on a shop, `url` or `dl` is an ordinary parameter. */
 function unwrap(url: URL): URL | null {
+  if (!isAffiliateHost(url.hostname)) return null;
   for (const param of REDIRECT_PARAMS) {
     const value = url.searchParams.get(param);
     if (!value) continue;
     try {
-      const target = new URL(value, url.origin);
+      const target = new URL(value);
       if (target.protocol === 'http:' || target.protocol === 'https:') return target;
     } catch {
       /* not a URL this layer can read */
@@ -72,14 +79,15 @@ export function cleanOutboundUrl(raw: string): string {
   }
   if (current.protocol !== 'http:' && current.protocol !== 'https:') return raw;
 
-  let target = unwrap(current);
-  if (target) {
+  // A redirector can wrap another one; a fixed limit keeps a crafted chain from looping.
+  for (let depth = 0; depth < 3; depth += 1) {
+    const target = unwrap(current);
+    if (!target) break;
     try {
-      target = new URL(target.toString());
+      current = new URL(target.toString());
     } catch {
       return raw;
     }
-    current = target;
   }
 
   for (const name of [...current.searchParams.keys()]) {
@@ -102,8 +110,7 @@ export function hasTrackingParams(raw: string): boolean {
 export function hasAffiliateParams(raw: string): boolean {
   try {
     const url = new URL(raw);
-    const host = url.hostname.replace(/^www\./, '').toLowerCase();
-    if (AFFILIATE_HOSTS.some((known) => host === known || host.endsWith(`.${known}`))) return true;
+    if (isAffiliateHost(url.hostname)) return true;
     return [...url.searchParams.keys()].some((name) => AFFILIATE_PARAMS.has(name.toLowerCase()));
   } catch {
     return false;

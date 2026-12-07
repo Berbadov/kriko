@@ -29,6 +29,14 @@ describe('neutrality structure', () => {
     const deps = readFileSync(join(root, 'engine-bridge', 'deps.ts'), 'utf8');
     expect(deps).not.toMatch(/ads|affiliate/i);
   });
+
+  it('keeps the affiliate rules out of the shared engine and the retrieval bridge', () => {
+    const engine = join(process.cwd(), '..', 'src', 'engine');
+    for (const file of [...files(engine), join(root, 'engine-bridge', 'retrieval.ts'), join(root, 'engine-bridge', 'deps.ts')]) {
+      const source = readFileSync(file, 'utf8');
+      expect(source, file).not.toMatch(/from ['"][^'"]*(affiliate|\/ads\b)/);
+    }
+  });
 });
 
 describe('settings normalization', () => {

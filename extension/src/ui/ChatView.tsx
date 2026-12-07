@@ -9,7 +9,7 @@ import { createSession, quotaLabel, refreshAccount, type StoredSession } from '.
 import { sendMessage, type PageReadResult } from '../lib/messaging';
 import { isLocalProvider, OWN_PROVIDER_LABEL, type Settings } from '../providers/types';
 import { newThread, saveThread, threadTitle, type ThreadRecord } from '../storage/threads';
-import { shopLink, affiliateNote } from './links';
+import { AffiliateNote, ShopLink } from './ShopLink';
 import { AgentActivity } from './AgentActivity';
 import { Answer } from './Answer';
 import { Suggestions } from './SuggestionList';
@@ -38,17 +38,13 @@ function id(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function AffiliateNote(props: { message: Message; tr: boolean }) {
-  const shown = useMemo(() => {
-    const urls = new Set<string>((props.message.sources ?? []).map((source) => source.url));
-    for (const match of props.message.text.matchAll(/\]\((https?:\/\/[^\s)]+)\)/g)) urls.add(match[1]);
-    for (const url of urls) {
-      if (shopLink(url).affiliate) return true;
-    }
-    return false;
+function MessageAffiliateNote(props: { message: Message; tr: boolean }) {
+  const urls = useMemo(() => {
+    const found = new Set<string>((props.message.sources ?? []).map((source) => source.url));
+    for (const match of props.message.text.matchAll(/\]\((https?:\/\/[^\s)]+)\)/g)) found.add(match[1]);
+    return [...found];
   }, [props.message]);
-  if (!shown) return null;
-  return <p className="hint affiliate-note">{affiliateNote(props.tr)}</p>;
+  return <AffiliateNote urls={urls} tr={props.tr} />;
 }
 
 export function ChatView(props: {
@@ -603,14 +599,13 @@ export function ChatView(props: {
                       <div className="stack">
                         {message.sources.filter((source) => source.productName || source.productPrice).slice(0, 3).map((source) => {
                           const rememberedKey = productKey(source.productName || source.title, source.url);
-                          const link = shopLink(source.url);
                           return (
                             <div className="product-card" key={`p-${source.n}`}>
                               {source.productImageUrl && <img src={source.productImageUrl} alt="" referrerPolicy="no-referrer" />}
                               <div className="grow stack">
                                 <div className="name">{source.productName || source.title}</div>
                                 <div className="meta">{[source.productPrice, source.host].filter(Boolean).join(' · ')}</div>
-                                <a className="faint" href={link.url} target="_blank" rel={link.affiliate ? 'noopener noreferrer sponsored' : 'noopener noreferrer'}>{tr ? 'ürüne git' : 'open product'}</a>
+                                <ShopLink className="faint" url={source.url}>{tr ? 'ürüne git' : 'open product'}</ShopLink>
                               </div>
                               <IconButton
                                 icon="check"
@@ -631,7 +626,7 @@ export function ChatView(props: {
                         })}
                       </div>
                     )}
-                    {message.text && <AffiliateNote message={message} tr={isAnswerTr(message.text)} />}
+                    {(message.text || message.sources?.length) ? <MessageAffiliateNote message={message} tr={isAnswerTr(message.text)} /> : null}
                     {showAnswerActions(message) && message.id === lastAssistant?.id && (
                       <div className="answer-actions">
                         <IconButton icon="compare" label={tr ? 'Karşılaştır' : 'Compare'} onClick={() => void compareAnswer()} disabled={!canCompare} />
@@ -783,19 +778,17 @@ export function ChatView(props: {
               <button type="button" className="button ghost small" onClick={() => setSourceSheet(null)}>{sourceSheet.tr ? 'Kapat' : 'Close'}</button>
             </div>
             <div className="sheet-body">
-              {sourceSheet.items.map((source) => {
-                const link = shopLink(source.url);
-                return (
-                  <a className="sheet-source" key={source.n} href={link.url} target="_blank" rel={link.affiliate ? 'noopener noreferrer sponsored' : 'noopener noreferrer'}>
-                    <span className="source-n">{source.n}</span>
-                    <span className="grow stack" style={{ gap: 2 }}>
-                      <span className="title">{source.title || source.host}</span>
-                      <span className="sub">{source.host}</span>
-                    </span>
-                    <span aria-hidden="true">↗</span>
-                  </a>
-                );
-              })}
+              {sourceSheet.items.map((source) => (
+                <ShopLink className="sheet-source" key={source.n} url={source.url}>
+                  <span className="source-n">{source.n}</span>
+                  <span className="grow stack" style={{ gap: 2 }}>
+                    <span className="title">{source.title || source.host}</span>
+                    <span className="sub">{source.host}</span>
+                  </span>
+                  <span aria-hidden="true">↗</span>
+                </ShopLink>
+              ))}
+              <AffiliateNote urls={sourceSheet.items.map((source) => source.url)} tr={sourceSheet.tr} />
             </div>
           </section>
         </div>

@@ -11,7 +11,7 @@ import { cleanOutboundUrl } from '@engine/outboundUrl';
 import type { Source } from '@engine/types';
 
 import { Icon } from './Icon';
-import { shopLink } from './links';
+import { ShopLink } from './ShopLink';
 
 const LEVEL_COPY = {
   good: { en: 'Good', tr: 'İyi' },
@@ -277,18 +277,15 @@ export function VisualCardBlock({
     if (!items.length) return null;
     return (
       <section className="vc-products">
-        {items.map(({ item, source }) => {
-          const link = shopLink(source.url);
-          return (
-            <a key={item.url} className="vc-product-row" href={link.url} target="_blank" rel={link.affiliate ? 'noopener noreferrer sponsored' : 'noopener noreferrer'}>
-              <div className="vc-product-copy">
-                <b>{item.name}</b>
-                <span>{[item.price, item.shop || source.host, item.why].filter(Boolean).join(' · ')}</span>
-              </div>
-              <span aria-hidden="true">↗</span>
-            </a>
-          );
-        })}
+        {items.map(({ item, source }) => (
+          <ShopLink key={item.url} className="vc-product-row" url={source.url}>
+            <div className="vc-product-copy">
+              <b>{item.name}</b>
+              <span>{[item.price, item.shop || source.host, item.why].filter(Boolean).join(' · ')}</span>
+            </div>
+            <span aria-hidden="true">↗</span>
+          </ShopLink>
+        ))}
       </section>
     );
   }

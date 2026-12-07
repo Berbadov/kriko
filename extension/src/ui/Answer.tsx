@@ -5,7 +5,7 @@ import { MAX_BLOCK_CHARS, parseVisualBlock, scanVisualFences, type Visual } from
 import type { Source } from '@engine/types';
 
 import { VisualCardBlock, VisualSkeleton } from './VisualCards';
-import { shopLink } from './links';
+import { ShopLink } from './ShopLink';
 
 type Segment =
   | { kind: 'prose'; text: string }
@@ -65,16 +65,10 @@ function inline(
   while ((match = pattern.exec(text)) !== null) {
     if (match.index > cursor) nodes.push(text.slice(cursor, match.index));
     if (match[1] && match[2]) {
-      const link = shopLink(match[2]);
       nodes.push(
-        <a
-          key={`${key}-${match.index}`}
-          href={link.url}
-          target="_blank"
-          rel={link.affiliate ? 'noopener noreferrer sponsored' : 'noopener noreferrer'}
-        >
+        <ShopLink key={`${key}-${match.index}`} url={match[2]}>
           {match[1].replace(/\\([[\]])/g, '$1')}
-        </a>,
+        </ShopLink>,
       );
     } else if (match[3]) {
       const n = Number(match[3]);

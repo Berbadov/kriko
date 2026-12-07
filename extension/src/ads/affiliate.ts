@@ -1,114 +1,82 @@
-export interface AffiliateConfig {
-  /** Amazon host -> Associates tag, applied as the `tag` query parameter. */
-  amazon: Record<string, string>;
-  /** Retailer host -> deeplink prefix; the encoded product URL is appended. */
-  deeplink: Record<string, string>;
-}
-
-const AFFILIATE_PARAM_NAMES = new Set([
-  'tag', 'ascsubtag', 'linkcode', 'linkid', 'aff', 'aff_id', 'affid', 'affiliate',
-  'affiliate_id', 'affiliateid', 'irclickid', 'irgwc', 'ranmid', 'raneaid', 'ransiteid',
-  'cjevent', 'cjdata', 'wickedid', 'clickid', 'click_id', 'subid', 'sub_id',
-  'sourceid', 'partnerid', 'admitad',
-]);
-
-const AFFILIATE_UTM_SOURCE = /aff|admitad|awin|linkshare|cj|impact|sovrn|skimlinks/i;
-
-const AFFILIATE_NETWORK_HOSTS = [
-  'ad.admitad.com',
-  'awin1.com',
-  'linksynergy.com',
-  'redirectingat.com',
-  'skimresources.com',
-  'prf.hn',
-  'impact.com',
-  'shareasale.com',
-  'sjv.io',
-  'tidd.ly',
-  'howl.me',
-];
-
-function mapFromJson(raw: string | undefined): Record<string, string> {
-  if (!raw || !raw.trim()) return {};
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const out: Record<string, string> = {};
-    for (const [host, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof value === 'string' && host.trim() && value.trim()) {
-        out[host.trim().toLowerCase().replace(/^www\./, '')] = value.trim();
-      }
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-const BUILD_CONFIG: AffiliateConfig = {
-  amazon: mapFromJson(import.meta.env.WXT_AFFILIATE_AMAZON as string | undefined),
-  deeplink: mapFromJson(import.meta.env.WXT_AFFILIATE_DEEPLINK as string | undefined),
-};
-
-function hostMatches(hostname: string, key: string): boolean {
-  const bare = hostname.toLowerCase().replace(/^www\./, '');
-  return bare === key || bare.endsWith(`.${key}`);
-}
-
-export function isAffiliateUrl(raw: string): boolean {
-  try {
-    return carriesAffiliate(new URL(raw));
-  } catch {
-    return false;
-  }
-}
-
-function carriesAffiliate(url: URL): boolean {
-  for (const [name, value] of url.searchParams) {
-    const key = name.toLowerCase();
-    if (AFFILIATE_PARAM_NAMES.has(key)) return true;
-    if (key === 'utm_source' && AFFILIATE_UTM_SOURCE.test(value)) return true;
-  }
-  const host = url.hostname.toLowerCase();
-  return AFFILIATE_NETWORK_HOSTS.some((known) => host === known || host.endsWith(`.${known}`));
-}
-
 /**
- * Adds the build-time affiliate tag or deeplink to a shop URL. Every parameter
- * the URL already carries is kept; a URL carrying someone else's affiliate
- * parameters, or one on no configured host, comes back unchanged. Build-time
- * config only: there is no user setting.
+ * The gateway's affiliate rules, held in memory and in extension storage.
+ *
+ * Each account body can carry `affiliates`. A missing field keeps the stored
+ * rules; an empty list removes them. Before any answer there are no rules.
+ * The panel adds a tag only when the reader opens a link, so the rules cannot
+ * change ranking, which links show, or their order.
  */
-export function affiliateUrl(
-  url: string,
-  config: AffiliateConfig = BUILD_CONFIG,
-): { url: string; affiliate: boolean } {
-  let parsed: URL;
+
+import { affiliateRules, withAffiliate, type AffiliateRule } from '@shared/affiliate';
+
+export type { AffiliateRule };
+
+export const AFFILIATE_KEY = 'kriko.affiliates.v1';
+
+let rules: readonly AffiliateRule[] = [];
+/** True after a fresh answer in this page; a late storage read must not overwrite it. */
+let reported = false;
+let loaded: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+function setRules(next: readonly AffiliateRule[]): void {
+  rules = next;
+  for (const listener of listeners) listener();
+}
+
+export function currentAffiliateRules(): readonly AffiliateRule[] {
+  return rules;
+}
+
+/** Take the rules of an account body; a body with no `affiliates` list keeps the stored rules. */
+export async function applyAffiliates(value: unknown): Promise<void> {
+  if (!Array.isArray(value)) return;
+  const next = affiliateRules(value).rules;
+  reported = true;
+  setRules(next);
   try {
-    parsed = new URL(url);
+    await browser.storage.local.set({ [AFFILIATE_KEY]: next });
   } catch {
-    return { url, affiliate: false };
+    // The next account read stores them again.
   }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return { url, affiliate: false };
-  }
-  if (carriesAffiliate(parsed)) return { url, affiliate: false };
-  for (const [host, tag] of Object.entries(config.amazon)) {
-    const key = host.trim().toLowerCase().replace(/^www\./, '');
-    const value = tag.trim();
-    if (!key || !value) continue;
-    if (hostMatches(parsed.hostname, key)) {
-      parsed.searchParams.set('tag', value);
-      return { url: parsed.toString(), affiliate: true };
+}
+
+function storedRules(value: unknown): readonly AffiliateRule[] {
+  return affiliateRules(value).rules;
+}
+
+/** Read the stored rules once per page, and follow later writes from other extension pages. */
+export function loadAffiliates(): Promise<void> {
+  if (loaded) return loaded;
+  loaded = (async () => {
+    try {
+      browser.storage.onChanged.addListener((changes, area) => {
+        if (area !== 'local' || !(AFFILIATE_KEY in changes)) return;
+        setRules(storedRules(changes[AFFILIATE_KEY].newValue));
+      });
+      const stored = await browser.storage.local.get(AFFILIATE_KEY);
+      if (!reported) setRules(storedRules(stored[AFFILIATE_KEY]));
+    } catch {
+      // No stored rules means no tag.
     }
-  }
-  for (const [host, prefix] of Object.entries(config.deeplink)) {
-    const key = host.trim().toLowerCase().replace(/^www\./, '');
-    const value = prefix.trim();
-    if (!key || !value) continue;
-    if (hostMatches(parsed.hostname, key)) {
-      return { url: `${value}${encodeURIComponent(parsed.toString())}`, affiliate: true };
-    }
-  }
-  return { url, affiliate: false };
+  })();
+  return loaded;
+}
+
+export function subscribeAffiliates(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+/** Kriko's tag on an already cleaned link; the link comes back unchanged when no rule matches. */
+export function tagged(cleanUrl: string, current: readonly AffiliateRule[] = rules): string {
+  return withAffiliate(cleanUrl, current);
+}
+
+/** Test seam: forget the rules and the storage read of this page. */
+export function resetAffiliatesForTest(): void {
+  rules = [];
+  reported = false;
+  loaded = null;
+  listeners.clear();
 }

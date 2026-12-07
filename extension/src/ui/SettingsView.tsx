@@ -397,6 +397,14 @@ export function SettingsView(props: {
 
       <section className="card stack">
         <span className="label">{tr ? 'Gizlilik' : 'Privacy'}</span>
+        <div className="stack" style={{ gap: 4 }}>
+          <span className="title">{tr ? 'Mağaza bağlantıları' : 'Shop links'}</span>
+          <p className="hint" data-testid="privacy-shop-links">
+            {tr
+              ? 'Kriko, bazı mağaza bağlantılarını açtığında komisyon kazanabilir. Bu mağazalar için eklenti, Kriko’nun ortaklık kodunu bağlantıya yalnızca sen tıkladığında ekler. Bu kod, Kriko’nun hangi ürünleri, mağazaları, fiyatları veya kaynakları gösterdiğini ya da bunların sırasını değiştirmez. Kriko önce diğer sitelerin bağlantıya koyduğu izleme kodlarını kaldırır. Mağaza veya ortaklık ağı, Kriko’dan geldiğini kendi gizlilik koşullarıyla görebilir. Kriko bağlantıyla birlikte hesap veya cihaz kimliği göndermez. Gösterilen bir bağlantı komisyon kazandırabiliyorsa bağlantıların altındaki bir not bunu söyler.'
+              : 'Kriko may earn a commission when you open some shop links. For those shops, the extension adds Kriko’s affiliate code to the link only when you click it. The code does not change which products, shops, prices or sources Kriko shows, or their order. Kriko first removes the tracking codes that other sites put in the link. The shop or its affiliate network can see that you came from Kriko, under its own privacy terms. Kriko sends no account or device ID with the link. When a shown link can earn a commission, a note under the links says so.'}
+          </p>
+        </div>
         <Toggle
           label={tr ? 'Kullanım verilerini paylaş' : 'Share usage data'}
           hint={tr ? 'Varsayılan olarak kapalı. Sorular ve sayfa içeriği bu izne dahil değil.' : 'Off by default. Questions and page content are not included.'}
