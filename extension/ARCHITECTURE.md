@@ -396,9 +396,8 @@ prompt is the only variable and goes on stdin or as a single `-` marker.
 
 Install: Settings shows one command (`src/agents/install.ts`):
 `npx <release tgz> install`, with `--extension-id <id>` added only for a build
-whose id is not the store id. The tarball is packed by
-`.github/workflows/agent-host.yml` on an `agent-host-v*` tag, so what runs is the
-tagged source; bump `native-host/package.json` and `HOST_VERSION` together (a
+whose id is not the store id. Pack the tarball by hand from the tagged source
+(`agent-host-v*`), and bump `native-host/package.json` and `HOST_VERSION` together (a
 test checks it). `cli.mjs install` copies the host to `~/.kriko/agent-host`,
 writes a launcher pinned to the running Node, and registers the manifest per
 user: HKCU keys for Chrome, Edge, Brave, Chromium, Vivaldi and Firefox on
