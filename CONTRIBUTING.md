@@ -26,8 +26,7 @@ bun run test
 bun run build:all
 ```
 
-CI runs the same commands on Ubuntu. Tests use jsdom and fake IndexedDB and
-never call a network or an AI provider.
+Tests use jsdom and fake IndexedDB and never call a network or an AI provider.
 
 ## Add an AI provider
 
@@ -97,11 +96,7 @@ runner. The prompt is the only value that may vary.
 
 ### Releasing the native host
 
-Users install the host from a GitHub release, not from `main`. After a change
-in `native-host/`, bump `version` in `native-host/package.json` and
-`HOST_VERSION` in `src/agents/install.ts` together, merge, then push the tag
-`agent-host-v<version>`. The `agent-host` workflow packs the tagged source and
-publishes the release the setup command points to.
+Users install the host from a GitHub release, not from `main`. After a change in `native-host/`, bump `version` in `native-host/package.json` and `HOST_VERSION` in `src/agents/install.ts` together, merge, pack the archive, and publish tag `agent-host-v<version>`.
 
 ## Style
 

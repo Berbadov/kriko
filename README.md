@@ -53,29 +53,19 @@ Pick **Own key**, then **Ollama (Local)**, **LM Studio (Local)** or
 | LM Studio | `http://127.0.0.1:1234/v1` | Developer → Local Server, port 1234, CORS on |
 | llama.cpp | `http://127.0.0.1:8080/v1` | `llama-server --port 8080` |
 
-`OLLAMA_ORIGINS=*` lets the extension call Ollama across origins; without it
-Ollama refuses browser requests. Choose or type the model, then **Detect models**
-to list what the server has loaded. The `http://127.0.0.1/*` permission is asked
-for when you choose the local route, not at install.
+`OLLAMA_ORIGINS=*` lets the extension call Ollama across origins. Without it, Ollama refuses browser requests. Choose a model, then select **Detect models**. Kriko asks for `http://127.0.0.1/*` permission only when you pick a local route.
 
 ### Installed coding agents
 
 <img src="extension/store/screenshot-5.png" width="640" alt="AI source settings: Claude Code, Codex CLI and Mistral Vibe detected on this computer">
 
-**Settings → AI source → Answer route → Agent on this computer** shows one
-command. Run it once in a terminal; it needs Node.js 20 or newer and no admin
-rights:
+Go to **Settings → AI source → Answer route → Agent on this computer**. Run the shown command once in a terminal. It needs Node.js 20 or newer and no admin rights:
 
 ```bash
 npx https://github.com/Berbadov/kriko/releases/download/agent-host-v1.0.0/kriko-agent-host-1.0.0.tgz install
 ```
 
-The package is [`extension/native-host`](extension/native-host), packed by
-[CI](.github/workflows/agent-host.yml) from the tagged source. It copies the
-helper to `~/.kriko/agent-host` and registers it for Chrome, Edge, Brave,
-Chromium, Vivaldi and Firefox, allowing only Kriko's store id (a development
-build adds `--extension-id <id>`; Settings shows the exact command). Kriko then
-lists the agents it found.
+The package source is in [`extension/native-host`](extension/native-host). The script copies the helper to `~/.kriko/agent-host`. It registers Chrome, Edge, Brave, Chromium, Vivaldi and Firefox for Kriko's store id. For a development build, pass `--extension-id <id>`. Settings shows the exact command. Kriko then lists the agents it finds.
 
 The helper runs only `claude`, `codex` or `vibe`, with fixed read-only flags, no
 shell, an empty temporary working directory, a timeout and an output cap. The
@@ -90,11 +80,7 @@ keys are separate: Tavily, Brave, Linkup or Exa.
 
 ## Search
 
-Answer and search are chosen separately. **Kriko search** is the default; a
-Tavily, Brave, Linkup or Exa key replaces it, with an optional backup for a
-failed or empty query. **Kriko Magnet** is an optional on-device search service
-on `http://127.0.0.1:8000` (its server is not in this repository); with it on, a
-query can stay on the machine.
+The answer model and search provider are independent. **Kriko search** is the default. A Tavily, Brave, Linkup or Exa key replaces it, with an optional backup provider. **Kriko Magnet** is an optional local search service on `http://127.0.0.1:8000` (not in this repository). Turn it on to keep search queries on this machine.
 
 ## Build from source
 
