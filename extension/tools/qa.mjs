@@ -131,7 +131,7 @@ try {
   contrast.push(await auditContrast(panel, 'side panel · first run · EN light'));
   fonts.push(await auditFonts(panel, 'side panel · first run · EN light'));
 
-  await panel.getByRole('button', { name: 'My own API key' }).click();
+  await panel.getByRole('button', { name: 'Own key' }).click();
   await panel.locator('input[type="password"]').fill('sk-test-not-a-real-key');
   await panel.getByRole('button', { name: 'Start' }).click();
   await panel.waitForSelector('.composer', { timeout: 15000 });
