@@ -6,3 +6,26 @@ node_modules/
 .env*.local
 .DS_Store
 Thumbs.db
+
+# Local evaluation runs and QA output
+.local-evaluation/
+
+# Pytest puts its temporary homes in the repo
+pytest-of-*/
+
+# Worktrees that live outside the repo tree
+.worktrees/
+
+# Build output
+kriko-ui/src-tauri/binaries/
+kriko-ui/src-tauri/gen/
+kriko-ui/builds/
+kriko-gpui/builds/
+release/
+logs/
+.fonts/
+*.egg-info/
+
+# Access keys must stay out of the repo
+kriko-mobile/.friend-access.txt
+kriko-mobile/android/app/debug.keystore
