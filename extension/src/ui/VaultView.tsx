@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CURRENCIES } from '@engine/currency';
 
 import { deleteVaultItem, listVault, loadPhoto, savePhoto, saveVaultItem, vaultId, type VaultItem } from '../storage/vault';
+import { Bag } from './Bag';
 
 function VaultPhoto(props: { photoId?: string }) {
   const [url, setUrl] = useState('');
@@ -111,7 +112,7 @@ export function VaultView(props: { language: 'en' | 'tr'; defaultCurrency?: stri
       </section>
 
       {!items.length ? (
-        <div className="empty">{tr ? 'Henüz bir eşya yok.' : 'Nothing in the vault yet.'}</div>
+        <div className="empty empty-bag"><Bag mood="sleep" size={48} />{tr ? 'Henüz bir eşya yok.' : 'Nothing in the vault yet.'}</div>
       ) : (
         <div className="card list">
           {items.map((item) => (

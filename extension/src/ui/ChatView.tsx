@@ -33,6 +33,7 @@ import { readRemembered, rememberProduct } from '../storage/remembered';
 import { productKey } from '../page/kbutton';
 import { shareUrl } from '../growth/review';
 import { ReviewPrompt } from './ReviewPrompt';
+import { Bag } from './Bag';
 
 function id(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -496,7 +497,8 @@ export function ChatView(props: {
                 onCompare={() => void addPageToCompare()}
               />
             )}
-            <div className="stack">
+            <div className="landing-hero">
+              {!page?.product && <Bag mood="idle" size={48} />}
               <h1 className="screen-title landing-title">{greetingFor(new Date(), props.settings.language)}</h1>
               <p className="screen-sub">
                 {tr

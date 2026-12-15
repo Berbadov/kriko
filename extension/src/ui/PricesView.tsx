@@ -9,6 +9,7 @@ import { addWatch, loadWatches, removeWatch, updateWatch } from '../prices/store
 import type { Settings } from '../providers/types';
 import { sendMessage, type PageReadResult } from '../lib/messaging';
 import { AffiliateNote, ShopLink } from './ShopLink';
+import { Bag } from './Bag';
 
 const INTERVALS = [1, 6, 12, 24, 72, 168];
 
@@ -145,7 +146,7 @@ export function PricesView(props: {
       </section>
 
       {!watches.length ? (
-        <div className="empty">{tr ? 'Henüz takip edilen ürün yok.' : 'No tracked products yet.'}</div>
+        <div className="empty empty-bag"><Bag mood="sleep" size={48} />{tr ? 'Henüz takip edilen ürün yok.' : 'No tracked products yet.'}</div>
       ) : (
         <div className="card list">
           {watches.map((watch) => {

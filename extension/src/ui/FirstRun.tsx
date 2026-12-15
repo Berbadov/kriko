@@ -4,6 +4,7 @@ import { CURRENCIES, type Currency } from '@engine/currency';
 import { firstRunCurrency, firstRunLanguage, regionCurrency } from '../i18n/resolve';
 import { requestProviderOrigins } from '../providers/permissions';
 import { BrandMark } from './BrandMark';
+import { Bag } from './Bag';
 import { hasOwnKey } from '../storage/settings';
 import type { Settings } from '../providers/types';
 import {
@@ -67,6 +68,7 @@ export function FirstRun(props: { settings: Settings; onDone: (patch: Partial<Se
     <div className="firstrun">
       <div className="stack">
         <div className="brand"><BrandMark size={30} /><span className="brand-context">{tr ? 'satın almadan önce kontrol' : 'check before you buy'}</span></div>
+        <Bag mood="cheer" size={64} />
         <h1>{tr ? 'Bir ürünü almadan önce ne biliniyor?' : 'What is known before you buy?'}</h1>
         <p>
           {tr
