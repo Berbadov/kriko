@@ -1,4 +1,4 @@
-# Chrome Web Store listing package — Kriko 0.7.0
+# Chrome Web Store listing package — Kriko 0.8.0
 
 Everything here is copy for the Chrome Web Store developer console. Nothing in this folder is loaded by the extension.
 
@@ -17,8 +17,8 @@ Screenshots, in order:
 2. The price-tracking list with change percentages and the 90-day low.
 3. The K button beside product names on a listing page.
 4. Compare: three products side by side with a verdict.
-5. The AI-source settings on the local-agents section, connected.
+5. The AI-source settings with the own-key route open.
 
 Also needed in the console (not in this folder): the privacy policy URL `https://kriko.cc/privacy/` (required for the `identity` permission and the host permissions), the 128×128 icon (`../public/icon-128.png`), and the store zip (`bun run zip` in `extension/` → `.output/kriko-extension-<version>-chrome.zip`).
 
-The screenshots were taken from the real built extension with a temporary profile; the agent-host helper that screenshot 5 required was uninstalled afterwards and the machine was verified clean (no `HKCU\...\NativeMessagingHosts\cc.kriko.agents` keys, no `~/.kriko/agent-host`).
+The screenshots show the real built extension in a temporary profile. The model and search answers are mocked at the network boundary, so the findings and sources in screenshot 1 are invented.
