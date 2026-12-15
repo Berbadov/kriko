@@ -10,6 +10,12 @@
 export async function auditContrast(target, label) {
   const result = await target.evaluate(() => {
     const parse = (value) => {
+      // Chrome returns a color-mix() result as color(srgb r g b / a), with channels from 0 to 1.
+      const srgb = String(value).match(/color\(srgb\s+([^)]+)\)/);
+      if (srgb) {
+        const parts = srgb[1].split(/[\s/]+/).filter(Boolean).map(Number);
+        return { r: parts[0] * 255, g: parts[1] * 255, b: parts[2] * 255, a: parts.length > 3 ? parts[3] : 1 };
+      }
       const match = String(value).match(/rgba?\(([^)]+)\)/);
       if (!match) return null;
       const parts = match[1].split(/[,/\s]+/).filter(Boolean).map(Number);
