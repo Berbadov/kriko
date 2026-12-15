@@ -1,6 +1,8 @@
 import { browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 
+import { tileSvg } from '../src/ui/logoArt';
+
 const HOST_ID = 'kriko-hover-host';
 const COMMAND_KEY = 'kriko.hoverCommand.v1';
 const RECT_KEY = 'kriko.hoverRect.v2';
@@ -89,7 +91,7 @@ function shadowStyle(): string {
     .frame {
       position: relative; width: 100%; height: 100%;
       border: 1px solid var(--kriko-edge, rgba(31,30,26,.16));
-      border-radius: 16px; overflow: hidden; background: transparent;
+      border-radius: 20px; overflow: hidden; background: transparent;
       box-shadow: 0 30px 80px -30px rgba(0,0,0,.5), 0 2px 8px rgba(0,0,0,.14);
     }
     iframe { width: 100%; height: 100%; border: 0; background: transparent; color-scheme: light dark; }
@@ -103,10 +105,10 @@ function shadowStyle(): string {
     .rz.se { right: -4px; bottom: -4px; width: 14px; height: 14px; cursor: nwse-resize; }
     .rz.sw { left: -4px; bottom: -4px; width: 14px; height: 14px; cursor: nesw-resize; }
     .bubble {
-      position: fixed; width: ${BUBBLE}px; height: ${BUBBLE}px; border-radius: 14px;
+      position: fixed; width: ${BUBBLE}px; height: ${BUBBLE}px; border-radius: 22%;
       border: 0; padding: 0; overflow: hidden; display: block; cursor: grab;
       background: transparent; touch-action: none;
-      box-shadow: 0 12px 28px -12px rgba(0,0,0,.55);
+      box-shadow: 0 12px 28px -12px rgba(20,30,90,.6), 0 0 0 1px rgba(255,255,255,.14);
     }
     .bubble svg { display: block; width: ${BUBBLE}px; height: ${BUBBLE}px; pointer-events: none; }
     .bubble:focus-visible { outline: 2px solid #FFC27A; outline-offset: 2px; }
@@ -114,13 +116,13 @@ function shadowStyle(): string {
     .hidden { display: none !important; }
     .animating { transition: width 260ms cubic-bezier(.2,.8,.2,1), height 220ms cubic-bezier(.2,.8,.2,1), left 260ms cubic-bezier(.2,.8,.2,1), top 220ms cubic-bezier(.2,.8,.2,1); }
     @media (prefers-reduced-motion: no-preference) {
-      .frame { animation: in 180ms cubic-bezier(.2,.8,.2,1) both; }
-      @keyframes in { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+      .frame { animation: in 420ms linear(0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%, 0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1) both; }
+      @keyframes in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
     }
   `;
 }
 
-const LOGO = '<svg viewBox="0 0 1024 1024" width="' + BUBBLE + '" height="' + BUBBLE + '"><rect width="1024" height="1024" rx="224" fill="#0B1020"/><g transform="translate(192 288) scale(16)"><path d="M0 0L8 0L8 9L14 0L23 0L13.667 14L23 28L14 28L8 19L8 28L0 28Z" fill="#FFFFFF"/><path d="M30 8h6v2h-6ZM28 10h2v2h-2ZM36 10h2v2h-2ZM28 12h2v2h-2ZM36 12h2v2h-2ZM26 14h14v2h-14ZM26 16h2v2h-2ZM30 16h6v2h-6ZM38 16h2v2h-2ZM26 18h14v2h-14ZM26 20h14v2h-14ZM26 22h14v2h-14ZM26 24h14v2h-14ZM26 26h14v2h-14Z" fill="#6E96C8"/></g></svg>';
+const LOGO = tileSvg(BUBBLE, 'kb');
 
 async function mount(): Promise<void> {
   if (document.getElementById(HOST_ID)) {

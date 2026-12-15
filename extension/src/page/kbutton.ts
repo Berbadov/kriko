@@ -1,3 +1,4 @@
+import { tileSvg } from '../ui/logoArt';
 /**
  * The K beside a product name: take the product from a page the reader can see,
  * and decide where one button goes.
@@ -275,22 +276,22 @@ export function nextPlan(input: KScanInput): KPlan {
 
 type Language = 'en' | 'tr';
 
-const TILE = '<svg viewBox="0 0 32 32" width="20" height="20" aria-hidden="true"><defs><linearGradient id="kriko-k-bag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9AAEEF"/><stop offset="1" stop-color="#4F68C0"/></linearGradient></defs><path d="M10 12 V8.5 a6 6 0 0 1 12 0 V12" fill="none" stroke="url(#kriko-k-bag)" stroke-width="3" stroke-linecap="round"/><rect x="2" y="10" width="28" height="20" rx="5" fill="url(#kriko-k-bag)"/><g stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M12 15 V25"/><path d="M21 15 L13.5 20.5"/><path d="M16 19 L21.5 25"/></g></svg>';
+const TILE = tileSvg(22, 'kk');
 
 const K_STYLE = `
   :host { all: initial; display: inline-flex; }
   .k {
-    box-sizing: border-box; width: 24px; height: 24px; padding: 2px; flex: none;
+    box-sizing: border-box; width: 24px; height: 24px; padding: 1px; flex: none;
     display: inline-flex; align-items: center; justify-content: center;
-    border: 1px solid rgba(11,16,32,.22); border-radius: 7px; background: #F4F3EE;
+    border: 0; border-radius: 7px; background: transparent;
     cursor: pointer; vertical-align: middle;
-    box-shadow: 0 1px 3px rgba(0,0,0,.18);
+    transition: transform .25s cubic-bezier(.2,.8,.2,1);
   }
-  .k:hover { background: #FFFFFF; }
+  .k:hover { transform: scale(1.1); }
   .k:focus-visible { outline: 2px solid #FFC27A; outline-offset: 2px; }
   .k[aria-busy="true"] { opacity: .6; cursor: progress; }
-  .k svg { display: block; }
-  [data-saved] .k { border-color: #0B1020; }
+  .k svg { display: block; border-radius: 22%; box-shadow: 0 1px 3px rgba(0,0,0,.22); }
+  .k[data-saved] svg { box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 3.5px #2350DC; }
 `;
 
 export function createKButton(

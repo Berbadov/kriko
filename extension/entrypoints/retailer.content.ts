@@ -14,6 +14,7 @@ import {
 import { hostPatterns, isRetailerHost, RETAILER_HOSTS } from '../src/page/retailer-hosts';
 import { loadSettings } from '../src/storage/settings';
 import { rememberProduct, rememberedKeys } from '../src/storage/remembered';
+import { tileSvg } from '../src/ui/logoArt';
 import type { RuntimeMessage } from '../src/lib/messaging';
 
 const HOST_ID = 'kriko-nudge-host';
@@ -33,25 +34,25 @@ function pill(product: PageProduct, language: 'en' | 'tr'): HTMLElement {
       position: fixed; right: 18px; bottom: 18px; z-index: 2147483647;
       font-family: Figtree, ui-sans-serif, system-ui, sans-serif;
       display: flex; align-items: center; gap: 8px;
-      padding: 5px 7px 5px 6px; border-radius: 999px;
-      background: #1A1915; color: #F4F3EE;
+      padding: 5px 8px 5px 5px; border-radius: 999px;
+      background: #18181B; color: #F4F4F5;
       border: 1px solid rgba(255,255,255,.14);
       box-shadow: 0 14px 34px -14px rgba(0,0,0,.55), 0 2px 5px rgba(0,0,0,.18);
       max-width: calc(100vw - 36px);
     }
     .tile {
-      width: 25px; height: 25px; flex: none; border-radius: 6px;
+      width: 26px; height: 26px; flex: none; border-radius: 7px;
       display: block; overflow: hidden;
     }
-    .tile svg { display: block; width: 25px; height: 25px; }
-    .label { font: 600 12.5px/1 Figtree, sans-serif; white-space: nowrap; }
+    .tile svg { display: block; width: 26px; height: 26px; }
+    .label { font: 700 13px/1 Figtree, sans-serif; white-space: nowrap; }
     button { font: inherit; cursor: pointer; border-radius: 999px; }
-    .go { background: transparent; color: #F4F3EE; border: 0; padding: 4px 0; }
+    .go { background: transparent; color: #F4F4F5; border: 0; padding: 4px 2px; font-weight: 700; }
     .go:focus-visible, .close:focus-visible { outline: 2px solid #FFC27A; outline-offset: 2px; }
-    .close { background: transparent; border: 0; color: #BDBBB4; font-size: 15px; line-height: 1; padding: 3px 5px; }
-    .close:hover { color: #F4F3EE; }
+    .close { background: transparent; border: 0; color: #B6B8BD; font-size: 15px; line-height: 1; padding: 3px 5px; }
+    .close:hover { color: #F4F4F5; }
     @media (prefers-reduced-motion: no-preference) {
-      .wrap { animation: in 180ms ease-out both; }
+      .wrap { animation: in 420ms cubic-bezier(.2,.8,.2,1) both; }
       @keyframes in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
     }
   `;
@@ -63,7 +64,7 @@ function pill(product: PageProduct, language: 'en' | 'tr'): HTMLElement {
   const tile = document.createElement('span');
   tile.className = 'tile';
   tile.setAttribute('aria-hidden', 'true');
-  tile.innerHTML = `<svg viewBox="0 0 1024 1024" width="25" height="25"><rect width="1024" height="1024" rx="224" fill="#0B1020"/><g transform="translate(192 288) scale(16)"><path d="M0 0L8 0L8 9L14 0L23 0L13.667 14L23 28L14 28L8 19L8 28L0 28Z" fill="#FFFFFF"/><path d="M30 8h6v2h-6ZM28 10h2v2h-2ZM36 10h2v2h-2ZM28 12h2v2h-2ZM36 12h2v2h-2ZM26 14h14v2h-14ZM26 16h2v2h-2ZM30 16h6v2h-6ZM38 16h2v2h-2ZM26 18h14v2h-14ZM26 20h14v2h-14ZM26 22h14v2h-14ZM26 24h14v2h-14ZM26 26h14v2h-14Z" fill="#6E96C8"/></g></svg>`;
+  tile.innerHTML = tileSvg(26, 'kp');
   const go = document.createElement('button');
   go.className = 'go';
   go.type = 'button';
@@ -101,10 +102,7 @@ async function detect(isValid: () => boolean): Promise<void> {
 }
 
 const K_CSS = `
-  button[data-saved] { background: #0B1020; border-color: #0B1020; }
-  button[data-saved] rect { fill: #6E96C8; }
-  button[data-saved] path { fill: #0B1020; }
-  button[data-saved] path + path { fill: #FFFFFF; }
+  button[data-saved] svg { box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 3.5px #2350DC; }
 `;
 
 function clearK(): void {
