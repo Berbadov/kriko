@@ -98,8 +98,8 @@ describe('seed guard', () => {
     }
   });
 
-  it('the store version is 0.7.0', () => {
+  it('the store version is 0.8.0', () => {
     const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(pkg.version).toBe('0.7.0');
+    expect(pkg.version).toBe('0.8.0');
   });
 });

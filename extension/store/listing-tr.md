@@ -1,6 +1,6 @@
 # Chrome Web Store listing — Türkçe
 
-Sürüm: Kriko extension 0.7.0
+Sürüm: Kriko extension 0.8.0
 
 ## Ad (en çok 75)
 

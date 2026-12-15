@@ -1,6 +1,6 @@
 # Chrome Web Store listing — English
 
-Release: Kriko extension 0.7.0
+Release: Kriko extension 0.8.0
 
 ## Name (max 75)
 

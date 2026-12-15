@@ -1,6 +1,6 @@
-# Chrome Web Store review notes — Kriko 0.7.0
+# Chrome Web Store review notes — Kriko 0.8.0
 
-Source of truth: `extension/wxt.config.ts` (the built `.output/chrome-mv3/manifest.json` matches it). Version: 0.7.0.
+Source of truth: `extension/wxt.config.ts` (the built `.output/chrome-mv3/manifest.json` matches it). Version: 0.8.0.
 
 ## Single purpose
 

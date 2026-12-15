@@ -72,7 +72,7 @@ export default defineConfig({
     return {
       name: 'Kriko',
       description: 'Check what is known to go wrong with an exact product, with a source beside every finding.',
-      version: '0.7.0',
+      version: '0.8.0',
       permissions: [
         'storage',
         'activeTab',
