@@ -48,14 +48,19 @@ export function usageOf(value: unknown): Completion['usage'] | undefined {
   if (!raw) return undefined;
   const prompt = Number(raw.prompt_tokens ?? raw.promptTokens ?? raw.promptTokenCount ?? raw.input_tokens ?? raw.inputTokens);
   const completion = Number(raw.completion_tokens ?? raw.completionTokens ?? raw.candidatesTokenCount ?? raw.output_tokens ?? raw.outputTokens);
-  const total = Number(raw.total_tokens ?? raw.totalTokens ?? raw.totalTokenCount);
-  if (![prompt, completion, total].every(Number.isFinite)) return undefined;
+  if (!Number.isFinite(prompt) || !Number.isFinite(completion)) return undefined;
+  const totalCandidate = raw.total_tokens ?? raw.totalTokens ?? raw.totalTokenCount;
+  const parsedTotal = totalCandidate !== undefined && totalCandidate !== null && totalCandidate !== '' ? Number(totalCandidate) : Number.NaN;
+  const total = Number.isFinite(parsedTotal) ? parsedTotal : prompt + completion;
   return { promptTokens: prompt, completionTokens: completion, totalTokens: total };
 }
 
-export function providerError(error: unknown): Error {
+export function providerError(error: unknown, signal?: AbortSignal): Error {
   if (error instanceof ProviderError || error instanceof RequestAborted) return error;
   const raw = error && typeof error === 'object' ? (error as Record<string, unknown>) : {};
+  if (signal?.aborted || raw.name === 'AbortError' || raw.name === 'APIUserAbortError') {
+    return new RequestAborted();
+  }
   const status = Number(raw.status);
   const message =
     (typeof raw.message === 'string' && raw.message) ||

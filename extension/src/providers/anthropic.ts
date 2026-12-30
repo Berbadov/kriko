@@ -102,7 +102,7 @@ export function anthropicComplete(client: AnthropicClientLike, model: string): C
         signal: request.signal,
       })) as AsyncIterable<Record<string, unknown>>;
       for await (const event of stream) {
-        if (request.signal?.aborted) break;
+        assertNotAborted(request.signal);
         const type = typeof event.type === 'string' ? event.type : '';
         if (type === 'message_start') {
           const message = event.message as Record<string, unknown> | undefined;
@@ -141,8 +141,9 @@ export function anthropicComplete(client: AnthropicClientLike, model: string): C
         }
       }
     } catch (error) {
-      throw providerError(error);
+      throw providerError(error, request.signal);
     }
+    assertNotAborted(request.signal);
     const toolCalls = toolCallList(toolState);
     return completionOf({
       text,

@@ -52,6 +52,7 @@ export function loadAffiliates(): Promise<void> {
     try {
       browser.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local' || !(AFFILIATE_KEY in changes)) return;
+        reported = true;
         setRules(storedRules(changes[AFFILIATE_KEY].newValue));
       });
       const stored = await browser.storage.local.get(AFFILIATE_KEY);

@@ -79,7 +79,7 @@ export function mistralComplete(client: MistralClientLike, model: string): Compl
     try {
       const stream = (await client.chat.stream(mistralBody(request, model), { signal: request.signal })) as AsyncIterable<Record<string, unknown>>;
       for await (const event of stream) {
-        if (request.signal?.aborted) break;
+        assertNotAborted(request.signal);
         const data = event.data && typeof event.data === 'object' ? (event.data as Record<string, unknown>) : event;
         usage = usageOf(data.usage) ?? usage;
         const choices = Array.isArray(data.choices) ? data.choices : [];
@@ -110,8 +110,9 @@ export function mistralComplete(client: MistralClientLike, model: string): Compl
         }
       }
     } catch (error) {
-      throw providerError(error);
+      throw providerError(error, request.signal);
     }
+    assertNotAborted(request.signal);
     return completionOf({ text, toolCalls: toolCallList(toolState), finish, usage });
   };
 }

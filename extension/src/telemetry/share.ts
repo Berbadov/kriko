@@ -1,12 +1,19 @@
-import { normalizeEvent, postConsent, postEvents, TELEMETRY_CONSENT_VERSION, TelemetryQueue, turnTelemetryEvent, type TelemetryEvent } from '@engine/telemetry';
+import { AccountRequestError } from '@engine/account';
+import { normalizeEvent, postConsent, postEvents, splitBatches, TELEMETRY_CONSENT_VERSION, TelemetryQueue, turnTelemetryEvent, type TelemetryEvent } from '@engine/telemetry';
 
 import type { Settings } from '../providers/types';
 import type { StoredSession } from '../engine-bridge/session';
 
 const queue = new TelemetryQueue(120);
 
+function isTransient(error: unknown): boolean {
+  if (!(error instanceof AccountRequestError)) return true;
+  return error.status === 0 || error.status === 429 || error.status >= 500;
+}
+
 export async function consent(settings: Settings, session: StoredSession, usage: boolean, content: boolean): Promise<boolean> {
-  if (!usage) return false;
+  if (!usage) queue.take();
+  else if (!content) queue.stripContent();
   try {
     await postConsent(settings.gateway, session.token, usage, content, TELEMETRY_CONSENT_VERSION);
     return true;
@@ -43,11 +50,15 @@ export function record(event: TelemetryEvent | null): void {
 
 export async function flush(settings: Settings, session: StoredSession | null, appVersion: string): Promise<void> {
   if (!settings.telemetry.usage || !session || !queue.size) return;
-  const events = queue.take();
-  try {
-    await postEvents(settings.gateway, session.token, events, appVersion);
-  } catch {
-    for (const event of events) queue.record(event);
+  const batches = splitBatches(queue.take());
+  for (const batch of batches) {
+    try {
+      await postEvents(settings.gateway, session.token, batch, appVersion);
+    } catch (error) {
+      if (isTransient(error)) {
+        for (const event of batch) queue.record(event);
+      }
+    }
   }
 }
 

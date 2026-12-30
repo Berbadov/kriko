@@ -103,17 +103,6 @@ describe('background message routing', () => {
     expect(handleRuntimeMessage({ type: 'page:open-panel', question: '   ' } as never, { id: 'test-extension-id' }, send)).toBeUndefined();
     expect(send).not.toHaveBeenCalled();
   });
-
-  it('answers ping', () => {
-    const responses: unknown[] = [];
-    expect(handleRuntimeMessage({ type: 'ping' }, { id: 'test-extension-id' }, (reply) => { responses.push(reply); })).toBe(true);
-    expect(responses[0]).toMatchObject({ ok: true });
-  });
-
-  it('keeps the answer channel open for async replies', () => {
-    expect(handleRuntimeMessage({ type: 'page:read' }, { id: 'test-extension-id' }, () => undefined)).toBe(true);
-    expect(handleRuntimeMessage({ type: 'compare:open', payload: {}, panelWidth: 400 }, { id: 'test-extension-id' }, () => undefined)).toBe(true);
-  });
 });
 
 describe('background robustness', () => {

@@ -47,7 +47,7 @@ export function openAIComplete(client: OpenAIClientLike, model: string): Complet
         signal: request.signal,
       })) as AsyncIterable<Record<string, unknown>>;
       for await (const chunk of stream) {
-        if (request.signal?.aborted) break;
+        assertNotAborted(request.signal);
         usage = usageOf(chunk.usage) ?? usage;
         const choices = Array.isArray(chunk.choices) ? chunk.choices : [];
         const choice = choices[0] && typeof choices[0] === 'object' ? (choices[0] as Record<string, unknown>) : null;
@@ -72,13 +72,18 @@ export function openAIComplete(client: OpenAIClientLike, model: string): Complet
           addToolCall(toolState, Number(part.index) || 0, {
             id: typeof part.id === 'string' ? part.id : '',
             name: typeof fn.name === 'string' ? fn.name : '',
-            arguments: typeof fn.arguments === 'string' ? fn.arguments : JSON.stringify(fn.arguments ?? ''),
+            arguments: typeof fn.arguments === 'string'
+              ? fn.arguments
+              : fn.arguments === undefined || fn.arguments === null
+                ? ''
+                : JSON.stringify(fn.arguments),
           });
         }
       }
     } catch (error) {
-      throw providerError(error);
+      throw providerError(error, request.signal);
     }
+    assertNotAborted(request.signal);
     return completionOf({ text, toolCalls: toolCallList(toolState), finish, usage });
   };
 }

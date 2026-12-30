@@ -101,10 +101,15 @@ export async function runChromeTurn(input: {
     `Evidence:\n${evidenceOf(hits)}`,
     `Question: ${input.question}`,
   ].filter(Boolean).join('\n\n');
+  const label = input.settings.route === 'agent'
+    ? 'The installed agent'
+    : input.settings.route === 'webai'
+      ? 'The web chat tab'
+      : 'The on-device model';
   try {
     const complete = completeFor(input.settings);
     const completion = await complete({
-      apiKey: 'chrome-ai',
+      apiKey: input.settings.route === 'chrome' ? 'chrome-ai' : 'kriko-turn',
       messages: [
         { role: 'system', content: SYSTEM },
         { role: 'user', content: prompt },
@@ -118,11 +123,14 @@ export async function runChromeTurn(input: {
         input.onText?.(delta);
       },
     });
-    result.text = result.text || completion.text;
-    result.text = result.text.trim();
-    if (!result.text) result.error = 'The on-device model returned an empty answer.';
+    result.text = (result.text || completion.text).trim();
+    if (!result.text) result.error = `${label} returned an empty answer.`;
   } catch (error) {
-    result.error = error instanceof Error ? error.message : 'The on-device model could not answer.';
+    if (input.signal?.aborted) {
+      result.stopped = true;
+      return result;
+    }
+    result.error = error instanceof Error ? error.message : `${label} could not answer.`;
     step('error', result.error);
   }
   return result;

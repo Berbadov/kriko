@@ -33,6 +33,8 @@ function validText(value, max, floor = 1) {
   return typeof value === 'string' && value.trim().length >= floor && value.length <= max;
 }
 
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/;
+
 function parseRun(raw) {
   if (!validAgent(raw.agent)) return fail(`agent must be one of ${AGENT_IDS.join(', ')}`);
   if (!validText(raw.prompt, MAX_PROMPT_CHARS)) return fail('prompt must be a non-empty string');
@@ -40,6 +42,8 @@ function parseRun(raw) {
     const value = raw[field];
     if (value !== undefined && (typeof value !== 'string' || value.length > 2_000)) return fail(`${field} must be a short string`);
   }
+  const model = typeof raw.model === 'string' ? raw.model.trim() : '';
+  if (model && !MODEL_ID.test(model)) return fail('model contains unsupported characters');
   if (raw.timeoutMs !== undefined && !(Number.isInteger(raw.timeoutMs) && raw.timeoutMs > 0 && raw.timeoutMs <= 600_000)) {
     return fail('timeoutMs must be an integer between 1 and 600000');
   }
@@ -49,7 +53,7 @@ function parseRun(raw) {
       agent: raw.agent,
       prompt: raw.prompt.trim(),
       system: typeof raw.system === 'string' ? raw.system.trim().slice(0, 2_000) : '',
-      model: typeof raw.model === 'string' ? raw.model.trim().slice(0, 200) : '',
+      model,
       ...(raw.timeoutMs !== undefined ? { timeoutMs: raw.timeoutMs } : {}),
     },
   };

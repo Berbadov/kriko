@@ -39,7 +39,7 @@ export async function runKrikoTurn(input: TurnInput): Promise<TurnResult> {
     });
   };
 
-  if (input.settings.route === 'chrome') {
+  if (input.settings.route === 'chrome' || input.settings.route === 'agent' || input.settings.route === 'webai') {
     return runChromeTurn({
       question: input.question,
       history: input.history,
@@ -49,7 +49,7 @@ export async function runKrikoTurn(input: TurnInput): Promise<TurnResult> {
       signal: input.signal,
       onText: input.onText,
       onSources: input.onSources,
-      onStep: (text) => emitStep('search', text),
+      onStep: emitStep,
       sourceRules,
       account,
     });
@@ -80,6 +80,11 @@ export async function readPageScreenshot(
   session: StoredSession | null,
   dataUrl: string,
 ): Promise<ListingRead> {
+  const allowed = (settings.route === 'kriko' && Boolean(session?.token))
+    || (settings.route === 'own' && settings.own.provider === 'mistral' && Boolean(settings.own.apiKey.trim()));
+  if (!allowed) {
+    throw new Error('Screenshot reading requires a Kriko session or your own Mistral API key.');
+  }
   const base64 = dataUrl.replace(/^data:[^;]+;base64,/, '');
   const mime = dataUrl.match(/^data:([^;]+);/)?.[1] ?? 'image/jpeg';
   return readListingTurn(base64, mime, buildKeys(settings, session));

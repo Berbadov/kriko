@@ -163,8 +163,8 @@ export function fitResearchRequest(
     let longest: Row | null = null;
     let longestTokens = 0;
     for (const message of messages) {
-      if (message.role === 'system' || typeof message.content !== 'string') continue;
-      const size = messageTokens(message);
+      if (message.role === 'system' || typeof message.content !== 'string' || message.content.length <= 1) continue;
+      const size = estimateTextTokens(message.content);
       if (size > longestTokens) {
         longest = message;
         longestTokens = size;
@@ -178,7 +178,9 @@ export function fitResearchRequest(
     const keep = Math.max(0, content.length - Math.ceil(excess * 3.5) - 16);
     const old = messageTokens(longest);
     longest.content = `${content.slice(0, keep)}…`;
-    tokens += messageTokens(longest) - old;
+    const delta = messageTokens(longest) - old;
+    if (delta >= 0) break;
+    tokens += delta;
     outcome.clipped = true;
   }
 

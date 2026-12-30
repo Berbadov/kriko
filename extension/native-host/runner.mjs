@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 
 import { AGENT_LABEL } from './protocol.mjs';
 
@@ -57,7 +58,7 @@ export function buildRun(agent, request) {
   const binary = binaryFor(agent);
   const args = [...AGENT_FLAGS[agent]];
   if (request.model) args.push(MODEL_FLAGS[agent], request.model);
-  if (agent === 'claude') args.push('--append-system-prompt', request.system);
+  if (agent === 'claude') args.push(`--append-system-prompt=${request.system ?? ''}`);
   return { command: binary, args, stdin: agent === 'claude' ? request.prompt : `${request.system}\n\n${request.prompt}` };
 }
 
@@ -182,11 +183,16 @@ const PARSERS = { claude: parseClaudeLine, codex: parseCodexLine, vibe: parseVib
 
 export async function runAgent(agent, request, onEvent, signal) {
   if (!isAllowedAgent(agent)) return { ok: false, error: `Unknown agent: ${agent}` };
+  if (signal?.aborted) return { ok: false, error: 'Stopped.' };
   const { command, args, stdin } = buildRun(agent, request);
   const cwd = await mkdtemp(join(tmpdir(), 'kriko-agent-'));
   const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const state = { text: '', error: '' };
   const emit = (kind, text) => onEvent?.(kind, text);
+  if (signal?.aborted) {
+    void rm(cwd, { recursive: true, force: true }).catch(() => undefined);
+    return { ok: false, error: 'Stopped.' };
+  }
   emit('status', `Running ${AGENT_LABEL[agent]} in an empty folder with its tools off.`);
 
   return new Promise((done) => {
@@ -225,9 +231,10 @@ export async function runAgent(agent, request, onEvent, signal) {
     child.stdin.on('error', () => undefined);
     child.stdin.end(stdin);
 
+    const outDecoder = new StringDecoder('utf8');
+    const errDecoder = new StringDecoder('utf8');
     const reader = lineReader((line) => {
       if (bytes > MAX_OUTPUT_BYTES) return;
-      bytes += line.length;
       const delta = PARSERS[agent](line, state);
       if (delta) emit('text', delta);
     });
@@ -238,11 +245,11 @@ export async function runAgent(agent, request, onEvent, signal) {
         child.kill();
         return;
       }
-      reader.push(chunk.toString('utf8'));
+      reader.push(outDecoder.write(chunk));
     });
     let stderr = '';
     child.stderr.on('data', (chunk) => {
-      stderr = (stderr + chunk.toString('utf8')).slice(-2_000);
+      stderr = (stderr + errDecoder.write(chunk)).slice(-2_000);
     });
     child.on('error', () => {
       signal?.removeEventListener('abort', abort);
@@ -250,11 +257,14 @@ export async function runAgent(agent, request, onEvent, signal) {
     });
     child.on('close', (code) => {
       signal?.removeEventListener('abort', abort);
+      reader.push(outDecoder.end());
+      stderr = (stderr + errDecoder.end()).slice(-2_000);
       reader.flush();
       if (killedBy === 'timeout') finish({ ok: false, error: `${AGENT_LABEL[agent]} took longer than ${Math.round(timeoutMs / 1000)} s and was stopped.` });
       else if (killedBy === 'cancelled') finish({ ok: false, error: 'Stopped.' });
       else if (killedBy === 'output') finish({ ok: false, error: 'The agent produced too much output and was stopped.' });
       else if (state.error) finish({ ok: false, error: explain(agent, state.error) });
+      else if (code !== 0) finish({ ok: false, error: explain(agent, stderr.trim().slice(-300)) || `${AGENT_LABEL[agent]} exited with code ${code}.` });
       else if (!state.text.trim()) finish({ ok: false, error: explain(agent, stderr.trim().slice(-300)) || `${AGENT_LABEL[agent]} returned an empty answer (exit ${code}).` });
       else finish({ ok: true, text: state.text.trim().slice(0, 200_000) });
     });

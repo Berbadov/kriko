@@ -39,7 +39,6 @@ export async function discoverLocalModels(provider: OwnProvider, customBaseUrl =
         })
         .filter(Boolean);
       if (names.length) return { ok: true, models: [...new Set(names)] };
-      return { ok: true, models: [] };
     } catch {
       // Try next endpoint candidate
     }

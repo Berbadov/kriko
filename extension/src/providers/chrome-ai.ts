@@ -58,12 +58,12 @@ export function chromeComplete(api: LanguageModelApi): CompleteFn {
       });
       const stream = session.promptStreaming(conversation, request.signal ? { signal: request.signal } : undefined);
       for await (const chunk of stream as unknown as AsyncIterable<string>) {
-        if (request.signal?.aborted) break;
+        assertNotAborted(request.signal);
         text += chunk;
         request.onText?.(chunk);
       }
     } catch (error) {
-      throw providerError(error);
+      throw providerError(error, request.signal);
     } finally {
       try {
         session?.destroy?.();
@@ -71,6 +71,7 @@ export function chromeComplete(api: LanguageModelApi): CompleteFn {
         // The session is already gone.
       }
     }
+    assertNotAborted(request.signal);
     return completionOf({ text, finish: 'stop' });
   };
 }

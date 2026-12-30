@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 
-import { hostedEndpoint, MAGNET_DEFAULT_URL, probe, type MagnetHealth } from '../magnet/client';
+import { forgetHealth, hostedEndpoint, MAGNET_DEFAULT_URL, probe, type MagnetHealth } from '../magnet/client';
 
 const ACCOUNT_KEY = 'kriko.magnet.account.v1';
 const SIGNED_OUT_KEY = 'kriko.magnet.signed-out.v1';
@@ -30,12 +30,14 @@ export async function signInMagnetToken(token: string, hostedUrl: string): Promi
   const account: MagnetAccount = { token: trimmed, hostedUrl: hostedUrl.trim(), at: Date.now() };
   await browser.storage.local.set({ [ACCOUNT_KEY]: account });
   await browser.storage.local.remove(SIGNED_OUT_KEY);
+  forgetHealth();
   return account;
 }
 
 export async function signOutMagnet(): Promise<void> {
   await browser.storage.local.remove(ACCOUNT_KEY);
   await browser.storage.local.set({ [SIGNED_OUT_KEY]: true });
+  forgetHealth();
 }
 
 /** A background round must not mint a new anonymous session right after the user signed out. */

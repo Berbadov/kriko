@@ -26,7 +26,7 @@ const TEMPLATE_HEAD = /^https:\/\/[^/?#{}]+[/?#]/;
 function templateHost(template: string): string | null {
   try {
     const url = new URL(template.split(SLOT).join('x'));
-    return url.protocol === 'https:' && url.hostname ? url.hostname : null;
+    return url.protocol === 'https:' && !url.username && !url.password && HOST.test(url.hostname) ? url.hostname : null;
   } catch {
     return null;
   }

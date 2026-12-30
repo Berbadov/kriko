@@ -29,10 +29,11 @@ export async function runOnNativeHost(
   onText: (delta: string) => void,
   signal?: AbortSignal,
 ): Promise<HostOutcome> {
-  if (!apis.connectNative) return { ok: false, reason: 'not-installed', error: 'This browser has no native messaging.' };
+  const connectNative = apis.runtime?.connectNative?.bind(apis.runtime) ?? apis.connectNative?.bind(apis);
+  if (!connectNative) return { ok: false, reason: 'not-installed', error: 'This browser has no native messaging.' };
   let port: ReturnType<NonNullable<BrowserApis['connectNative']>>;
   try {
-    port = apis.connectNative(NATIVE_HOST_NAME);
+    port = connectNative(NATIVE_HOST_NAME);
   } catch {
     return { ok: false, reason: 'not-installed', error: `The Kriko agent host (${NATIVE_HOST_NAME}) is not installed. Run the setup command in Settings → Agents.` };
   }

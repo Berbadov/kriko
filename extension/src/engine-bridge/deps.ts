@@ -28,7 +28,8 @@ export function buildKeys(settings: Settings, session: StoredSession | null): Pr
   }
   if (settings.route === 'chrome') return { mistral: 'chrome-ai' };
   if (settings.route !== 'own') return { mistral: 'kriko-turn' };
-  return { mistral: settings.own.apiKey || (isLocalProvider(settings.own.provider) ? 'local' : '') };
+  if (settings.own.provider === 'mistral') return { mistral: settings.own.apiKey };
+  return { mistral: isLocalProvider(settings.own.provider) ? 'local' : '' };
 }
 
 export function turnDependencies(
