@@ -65,18 +65,18 @@ export function AgentActivity({
 
   const settledHeadline = summaryParts.length
     ? summaryParts.join(' · ')
-    : (tr ? `${visible.length} adım` : `${visible.length} steps`);
+    : (tr ? `${visible.length} adım` : `${visible.length} ${visible.length === 1 ? 'step' : 'steps'}`);
 
   if (!running && !visible.length) return null;
 
   return (
     <div className={`agent-activity${running ? ' is-live' : ''}`}>
       {running ? (
-        <div className="agent-live-card" role="status" aria-live="polite">
+        <div className="agent-live-card">
           <div className="agent-live-top">
             <AgentOrb state={orbState} size={26} running />
             <div className="agent-live-copy">
-              <span className="agent-live-action">{liveHeadline}</span>
+              <span className="agent-live-action" role="status" aria-live="polite">{liveHeadline}</span>
               <div className="agent-stage-rail" aria-label={tr ? 'Aşamalar' : 'Stages'}>
                 {STAGES.map((key) => {
                   const active = key === state.stage;
@@ -92,7 +92,7 @@ export function AgentActivity({
                 })}
               </div>
             </div>
-            <span className="agent-elapsed">{elapsed}</span>
+            <span className="agent-elapsed" aria-hidden="true">{elapsed}</span>
           </div>
           {visible.length > 0 && (
             <div className="agent-live-trail">

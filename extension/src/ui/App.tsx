@@ -71,23 +71,29 @@ export function App(props: { surface?: 'hover' | 'sidepanel' } = {}) {
       if (next !== loaded) await saveSettings(next);
       setSettings(next);
       setLanguage(next.language);
+      document.documentElement.lang = next.language;
       const stored = await loadSession();
       setSession(stored);
       if (!next.firstRun) {
         if (next.route === 'kriko' && !stored) {
           try {
             setSession(await createSession(next));
+            setBootError('');
           } catch (error) {
-            setBootError(error instanceof Error ? error.message : 'The Kriko service could not be reached.');
+            setBootError(error instanceof Error ? error.message : (next.language === 'tr' ? 'Kriko servisine ulaşılamadı.' : 'The Kriko service could not be reached.'));
           }
         } else if (stored) {
-          void refreshAccount(next).then(setSession);
+          void refreshAccount(next).then((fresh) => {
+            setSession(fresh);
+            setBootError('');
+          });
         }
       }
     });
     const unsubscribe = subscribeSettings((next) => {
       setSettings(next);
       setLanguage(next.language);
+      document.documentElement.lang = next.language;
     });
     const readPending = () => {
       void browser.storage.local.get(PENDING_KEY).then((stored) => {
@@ -196,7 +202,12 @@ export function App(props: { surface?: 'hover' | 'sidepanel' } = {}) {
     const next = await updateSettings(patch);
     setSettings(next);
     setLanguage(next.language);
+    document.documentElement.lang = next.language;
     return next;
+  };
+  const updateSession = (next: StoredSession | null) => {
+    setSession(next);
+    if (next) setBootError('');
   };
 
   if (!settings) {
@@ -213,9 +224,9 @@ export function App(props: { surface?: 'hover' | 'sidepanel' } = {}) {
             setView('chat');
             if (next.route === 'kriko' && !session) {
               try {
-                setSession(await createSession(next));
+                updateSession(await createSession(next));
               } catch (error) {
-                setBootError(error instanceof Error ? error.message : 'The Kriko service could not be reached.');
+                setBootError(error instanceof Error ? error.message : (next.language === 'tr' ? 'Kriko servisine ulaşılamadı.' : 'The Kriko service could not be reached.'));
               }
             }
           })}
@@ -229,6 +240,7 @@ export function App(props: { surface?: 'hover' | 'sidepanel' } = {}) {
     void browser.storage.local.remove(PENDING_KEY);
   };
   const back = () => {
+    setDrawerOpen(false);
     if (view === 'ai' || view === 'priorities' || view === 'sources') setView('settings');
     else setView('chat');
   };
@@ -287,7 +299,7 @@ export function App(props: { surface?: 'hover' | 'sidepanel' } = {}) {
             data-tip={tr ? 'Ayarlar' : 'Settings'}
             aria-label={tr ? 'Ayarlar' : 'Settings'}
             aria-current={view === 'settings' ? 'page' : undefined}
-            onClick={() => setView('settings')}
+            onClick={() => { setDrawerOpen(false); setView('settings'); }}
           >
             <Icon name="more" size={17} />
           </button>
@@ -303,12 +315,12 @@ export function App(props: { surface?: 'hover' | 'sidepanel' } = {}) {
           )}
         </div>
       </header>
-      {bootError && <div className="screen"><p className="error">{bootError}</p></div>}
-      {view === 'chat' && (
+      {bootError && <div className="boot-banner" role="alert"><p className="error">{bootError}</p></div>}
+      <div className="chat-slot" hidden={view !== 'chat'}>
         <ChatView
           settings={settings}
           session={session}
-          onSession={setSession}
+          onSession={updateSession}
           onSettings={save}
           pending={pending}
           onConsumePending={consumePending}
@@ -317,7 +329,7 @@ export function App(props: { surface?: 'hover' | 'sidepanel' } = {}) {
           onOpenView={setView}
           onTitle={setChatTitle}
         />
-      )}
+      </div>
       {view === 'history' && (
         <HistoryView
           language={settings.language}
@@ -327,8 +339,9 @@ export function App(props: { surface?: 'hover' | 'sidepanel' } = {}) {
       )}
       {drawerOpen && (
         <div className="drawer-scrim" role="presentation" onClick={() => setDrawerOpen(false)}>
-          <aside className="drawer" role="dialog" aria-label={tr ? 'Sohbet geçmişi' : 'Chat history'} onClick={(event) => event.stopPropagation()}>
+          <aside className="drawer" role="dialog" aria-modal="true" aria-label={tr ? 'Sohbet geçmişi' : 'Chat history'} onClick={(event) => event.stopPropagation()}>
             <HistoryView
+              as="div"
               language={settings.language}
               onOpen={(thread) => { setOpened(thread); setView('chat'); setDrawerOpen(false); }}
               onAsk={() => { setOpened(newThread('')); setView('chat'); setDrawerOpen(false); }}
@@ -340,14 +353,14 @@ export function App(props: { surface?: 'hover' | 'sidepanel' } = {}) {
         <CatalogView language={settings.language} onAsk={(question) => { setPending({ question }); setView('chat'); }} />
       )}
       {view === 'prices' && (
-        <PricesView settings={settings} session={session} onSession={setSession} />
+        <PricesView settings={settings} session={session} onSession={updateSession} />
       )}
       {view === 'vault' && <VaultView language={settings.language} defaultCurrency={settings.currency} />}
       {view === 'compare' && (
         <CompareView
           settings={settings}
           session={session}
-          onSession={setSession}
+          onSession={updateSession}
           items={compareItems}
           setItems={setCompareItems}
           onOpenPopup={openCompareWindow}
@@ -365,17 +378,17 @@ export function App(props: { surface?: 'hover' | 'sidepanel' } = {}) {
           settings={settings}
           session={session}
           onSave={save}
-          onSession={setSession}
+          onSession={updateSession}
           onQuota={() => {
             void (async () => {
               const fresh = session ? await refreshAccount(settings) : null;
               if (fresh) {
-                setSession(fresh);
+                updateSession(fresh);
                 return;
               }
               if (settings.route === 'kriko') {
                 const created = await createSession(settings, true).catch(() => null);
-                if (created) setSession(created);
+                if (created) updateSession(created);
               }
             })();
           }}

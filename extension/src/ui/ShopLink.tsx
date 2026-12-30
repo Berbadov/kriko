@@ -17,6 +17,9 @@ export function useAffiliateRules(): readonly AffiliateRule[] {
 export function ShopLink(props: { url: string; className?: string; title?: string; children: ReactNode }) {
   const rules = useAffiliateRules();
   const href = shownLink(props.url);
+  if (!/^https?:\/\//i.test(href)) {
+    return <span className={props.className} title={props.title}>{props.children}</span>;
+  }
   const commission = earnsCommission(props.url, rules);
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button > 1) return;

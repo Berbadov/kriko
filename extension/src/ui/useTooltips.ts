@@ -119,7 +119,11 @@ export function useTooltips() {
       if (tip) show(tip);
     };
     const onLeave = (event: Event) => {
-      if (tipOf(event.target) === anchor) hide();
+      const tip = tipOf(event.target);
+      if (tip !== anchor) return;
+      const related = event instanceof MouseEvent ? event.relatedTarget : null;
+      if (related instanceof Node && anchor?.contains(related)) return;
+      hide();
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return;
@@ -127,12 +131,19 @@ export function useTooltips() {
       if (focused && anchor === focused && !focused.matches(':focus-visible')) hide();
     };
     const refresh = () => {
-      if (anchor) show(anchor);
+      if (!anchor) return;
+      if (!anchor.isConnected) {
+        hide();
+        return;
+      }
+      show(anchor);
     };
     root.addEventListener('pointerover', onEnter, true);
     root.addEventListener('focusin', onEnter, true);
     root.addEventListener('pointerout', onLeave, true);
     root.addEventListener('focusout', onLeave, true);
+    root.addEventListener('pointerdown', hide, true);
+    root.addEventListener('click', hide, true);
     root.addEventListener('scroll', refresh, true);
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', refresh);
@@ -143,6 +154,8 @@ export function useTooltips() {
       root.removeEventListener('focusin', onEnter, true);
       root.removeEventListener('pointerout', onLeave, true);
       root.removeEventListener('focusout', onLeave, true);
+      root.removeEventListener('pointerdown', hide, true);
+      root.removeEventListener('click', hide, true);
       root.removeEventListener('scroll', refresh, true);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('resize', refresh);

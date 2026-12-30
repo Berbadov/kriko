@@ -35,13 +35,20 @@ const FREQUENCY_COPY = {
 const LEVEL_FILL = { good: 1, caution: 0.6, avoid: 0.3, unknown: 0.2 } as const;
 const FREQUENCY_DOTS = { common: 3, some: 2, rare: 1 } as const;
 
+function safeHttpUrl(raw: string): string {
+  const cleaned = raw ? cleanOutboundUrl(raw) : '';
+  return /^https?:\/\//i.test(cleaned) ? cleaned : '';
+}
+
 function CitePills({
   cites,
   sources,
+  tr,
   onCite,
 }: {
   cites?: number[];
   sources: readonly Source[];
+  tr: boolean;
   onCite?: (n: number) => void;
 }) {
   if (!cites?.length) return null;
@@ -49,14 +56,14 @@ function CitePills({
     <span className="vc-cites">
       {cites.map((n) => {
         const source = sources.find((row) => row.n === n);
-        const url = source ? cleanOutboundUrl(source.url) : '';
+        const url = source ? safeHttpUrl(source.url) : '';
         if (onCite) {
           return (
             <button
               key={n}
               type="button"
               className="vc-cite"
-              title={source?.title || source?.host || `Source ${n}`}
+              title={source?.title || source?.host || (tr ? `Kaynak ${n}` : `Source ${n}`)}
               onClick={() => onCite(n)}
             >
               [{n}]
@@ -94,8 +101,8 @@ export function VisualCardBlock({
     const fraction = visual.score === undefined ? LEVEL_FILL[visual.level] : Math.max(0.04, Math.min(1, visual.score / 100));
     return (
       <section className={`vc-card vc-verdict is-${visual.level}`}>
-        <div className="vc-gauge" aria-hidden="true">
-          <svg width="60" height="60" viewBox="0 0 60 60">
+        <div className="vc-gauge">
+          <svg width="60" height="60" viewBox="0 0 60 60" aria-hidden="true">
             <circle cx="30" cy="30" r={radius} className="vc-gauge-track" />
             <circle
               cx="30"
@@ -106,7 +113,11 @@ export function VisualCardBlock({
               transform="rotate(-90 30 30)"
             />
           </svg>
-          {visual.score !== undefined && <span className="vc-gauge-score">{visual.score}</span>}
+          {visual.score !== undefined && (
+            <span className="vc-gauge-score" aria-label={tr ? `Puan: ${visual.score} / 100` : `Score: ${visual.score} out of 100`}>
+              {visual.score}
+            </span>
+          )}
         </div>
         <div className="vc-verdict-copy">
           <span className={`vc-level-tag is-${visual.level}`}>{LEVEL_COPY[visual.level][lang]}</span>
@@ -138,7 +149,7 @@ export function VisualCardBlock({
                     <span className="vc-freq-label">{FREQUENCY_COPY[item.frequency][lang]}</span>
                   </span>
                 )}
-                <CitePills cites={item.cites} sources={sources} onCite={onCite} />
+                <CitePills cites={item.cites} sources={sources} tr={tr} onCite={onCite} />
               </div>
             )}
           </div>
@@ -295,15 +306,25 @@ export function VisualCardBlock({
     if (!items.length) return null;
     return (
       <section className="vc-products">
-        {items.map((source) => (
-          <a key={source.url} className="vc-product-row" href={cleanOutboundUrl(source.url)} target="_blank" rel="noopener noreferrer">
-            <div className="vc-product-copy">
-              <b>{source.place?.name || source.title}</b>
-              <span>{[source.place?.address, source.place?.phone].filter(Boolean).join(' · ')}</span>
-            </div>
-            <span aria-hidden="true">↗</span>
-          </a>
-        ))}
+        {items.map((source) => {
+          const href = safeHttpUrl(source.url);
+          const content = (
+            <>
+              <div className="vc-product-copy">
+                <b>{source.place?.name || source.title}</b>
+                <span>{[source.place?.address, source.place?.phone].filter(Boolean).join(' · ')}</span>
+              </div>
+              {href && <span aria-hidden="true">↗</span>}
+            </>
+          );
+          return href ? (
+            <a key={source.url} className="vc-product-row" href={href} target="_blank" rel="noopener noreferrer">
+              {content}
+            </a>
+          ) : (
+            <div key={source.url} className="vc-product-row">{content}</div>
+          );
+        })}
       </section>
     );
   }

@@ -287,11 +287,13 @@ const K_STYLE = `
     cursor: pointer; vertical-align: middle;
     transition: transform .25s cubic-bezier(.2,.8,.2,1);
   }
-  .k:hover { transform: scale(1.1); }
   .k:focus-visible { outline: 2px solid #FFC27A; outline-offset: 2px; }
   .k[aria-busy="true"] { opacity: .6; cursor: progress; }
   .k svg { display: block; border-radius: 22%; box-shadow: 0 1px 3px rgba(0,0,0,.22); }
   .k[data-saved] svg { box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 3.5px #2350DC; }
+  @media (prefers-reduced-motion: no-preference) {
+    .k:hover { transform: scale(1.1); }
+  }
 `;
 
 export function createKButton(
@@ -380,11 +382,14 @@ export function mountKButtons(options: KMountOptions): KWatcher {
     const saved = options.language === 'tr' ? 'Kriko ile kontrol edildi ve hatırlandı' : 'Checked with Kriko and remembered';
     try {
       await options.remember(product);
+      for (const host of hosts) {
+        markKButton(host, true, `${saved}: ${product.title.slice(0, 120)}`);
+      }
     } catch {
       pressed.delete(product.key);
-    }
-    for (const host of hosts) {
-      markKButton(host, true, `${saved}: ${product.title.slice(0, 120)}`);
+      for (const host of hosts) {
+        host.shadowRoot?.querySelector('.k')?.removeAttribute('aria-busy');
+      }
     }
   };
 
@@ -403,13 +408,14 @@ export function mountKButtons(options: KMountOptions): KWatcher {
         placed: new Set([...placed, ...pressed, ...missing]),
         cap,
       });
+      if (plan.kind === 'full') return;
       if (plan.kind !== 'button') {
         for (const product of productPlans(jsonLd, root, pageUrl)) missing.add(productKey(product.title, product.url));
         return;
       }
       placed.add(plan.product.key);
       const product = plan.product;
-      const host = createKButton(product, options.language, () => void press(product), pressed.has(product.key) || options.remembered.has(product.key));
+      const host = createKButton(product, options.language, () => void press(product), pressed.has(product.key) || options.remembered.has(product.key), options.css);
       plan.element.insertAdjacentElement('afterend', host);
       inserted.push(host);
       if (placed.size >= cap) break;
@@ -437,6 +443,7 @@ export function mountKButtons(options: KMountOptions): KWatcher {
 
   let timer: ReturnType<typeof setTimeout> | null = null;
   const observer = new MutationObserver(() => {
+    missing.clear();
     if (timer) return;
     timer = setTimeout(() => {
       timer = null;
