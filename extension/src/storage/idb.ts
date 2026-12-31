@@ -22,7 +22,14 @@ export function openDb(factory: IDBFactory = indexedDB): Promise<IDBDatabase> {
         open = null;
         db.close();
       };
+      db.onclose = () => {
+        open = null;
+      };
       resolve(db);
+    };
+    request.onblocked = () => {
+      open = null;
+      reject(new Error('The local database upgrade was blocked.'));
     };
     request.onerror = () => {
       open = null;

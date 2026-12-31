@@ -30,9 +30,16 @@ export function originsFrom(previous) {
   return listed.map((origin) => /^chrome-extension:\/\/([a-p]{32})\/?$/.exec(String(origin))?.[1]).filter(Boolean);
 }
 
+function shQuote(value) {
+  return `'${String(value).replace(/'/g, "'\\''")}'`;
+}
+
 function launcher(os, dir, node) {
-  if (os === 'win32') return { name: 'host-run.cmd', text: `@echo off\r\n"${node}" "%~dp0kriko-agent-host.mjs" %*\r\n` };
-  return { name: 'host-run.sh', text: `#!/bin/sh\nexec "${node}" "${join(dir, 'kriko-agent-host.mjs')}" "$@"\n` };
+  if (os === 'win32') {
+    if (/[%"\r\n]/.test(node)) throw new Error('Node executable path contains characters unsafe for a Windows launcher.');
+    return { name: 'host-run.cmd', text: `@echo off\r\n"${node}" "%~dp0kriko-agent-host.mjs" %*\r\n` };
+  }
+  return { name: 'host-run.sh', text: `#!/bin/sh\nexec ${shQuote(node)} ${shQuote(join(dir, 'kriko-agent-host.mjs'))} "$@"\n` };
 }
 
 function manifestPaths(os, home) {

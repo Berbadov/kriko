@@ -67,9 +67,12 @@ async function activeTab() {
   return tabs[0] ?? null;
 }
 
+let cachedSurface: 'hover' | 'sidepanel' = 'hover';
+
 export async function openPanel(tabId?: number, mode: 'open' | 'toggle' = 'toggle'): Promise<void> {
   const id = tabId ?? (await activeTab())?.id;
   const settings = await loadSettings();
+  cachedSurface = settings.surface;
   if (settings.surface === 'hover' && id !== undefined) {
     try {
       await browser.scripting.executeScript({ target: { tabId: id }, files: ['/hover-panel.js'] });
@@ -308,6 +311,7 @@ export function handleRuntimeMessage(
 
 export default defineBackground(() => {
   void pinActionToHover();
+  void loadSettings().then((settings) => { cachedSurface = settings.surface; }).catch(() => undefined);
   installAgentHandlers(agentApis());
   syncUninstallUrl();
 
@@ -327,9 +331,8 @@ export default defineBackground(() => {
   });
 
   browser.action.onClicked.addListener((tab) => {
-    if (tab.id !== undefined && browser.sidePanel?.open && isRestrictedUrl(tab.url)) {
-      // Pages that refuse injection get the side panel straight away: the call must
-      // happen inside the click, before any await, or the browser drops the gesture.
+    if (tab.id !== undefined && browser.sidePanel?.open && (cachedSurface === 'sidepanel' || isRestrictedUrl(tab.url))) {
+      // Call sidePanel.open inside the click gesture before any await, or the browser drops the gesture.
       browser.sidePanel.open({ tabId: tab.id }).catch(() => void openPanel(tab.id));
       return;
     }
@@ -371,6 +374,7 @@ export default defineBackground(() => {
     if (area === 'local' && changes['kriko.settings.v1']) {
       const prev = normalizeSettings(changes['kriko.settings.v1'].oldValue);
       const next = normalizeSettings(changes['kriko.settings.v1'].newValue);
+      cachedSurface = next.surface;
       if (prev.nudge.anySite !== next.nudge.anySite) void syncAnySite();
       if (prev.language !== next.language) void syncContextMenu(next.language);
     }
@@ -385,8 +389,21 @@ export default defineBackground(() => {
   if (nativeChrome?.runtime?.onMessage) {
     nativeChrome.runtime.onMessage.addListener(handleRuntimeMessage);
   } else {
-    browser.runtime.onMessage.addListener((raw, sender) => new Promise((resolve) => {
-      handleRuntimeMessage(raw, sender as { tab?: { id?: number } }, resolve);
-    }));
+    browser.runtime.onMessage.addListener((raw, sender) => {
+      let resolveReply!: (response?: unknown) => void;
+      let settled = false;
+      const promise = new Promise((resolve) => {
+        resolveReply = (response) => {
+          settled = true;
+          resolve(response);
+        };
+      });
+      const keepOpen = handleRuntimeMessage(
+        raw,
+        sender as { id?: string; url?: string; tab?: { id?: number }; frameId?: number },
+        resolveReply,
+      );
+      return keepOpen || settled ? promise : undefined;
+    });
   }
 });

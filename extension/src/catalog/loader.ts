@@ -1,3 +1,4 @@
+import { browser } from 'wxt/browser';
 import { categoryCards, productsOf, searchCatalog } from '@engine/catalogBrowse';
 import { findProduct, type CatalogCategory, type CatalogIndexRow, type CatalogProduct } from '@engine/catalog';
 import { CATEGORY_NAMES } from '../../../src/catalog/names';
@@ -17,6 +18,14 @@ const LOADER_IDS = Object.keys(loaders)
   .filter(Boolean)
   .sort();
 
+function cacheKey(id: string): string {
+  try {
+    return `${browser?.runtime?.getManifest?.()?.version || 'dev'}:${id}`;
+  } catch {
+    return `dev:${id}`;
+  }
+}
+
 export function categories(language: 'en' | 'tr') {
   return categoryCards(CATALOG_INDEX, LOADER_IDS, CATEGORY_NAMES).map((card) => ({
     ...card,
@@ -29,13 +38,22 @@ export function searchProducts(query: string, limit = 40) {
 }
 
 export async function loadCategory(id: string): Promise<CatalogCategory | null> {
-  const cached = await idbGet<CatalogCategory>('catalog', id);
-  if (cached) return cached;
+  const key = cacheKey(id);
+  try {
+    const cached = await idbGet<CatalogCategory>('catalog', key);
+    if (cached) return cached;
+  } catch {
+    // Fall back to the bundled JSON when IndexedDB is unavailable.
+  }
   const loader = loaders[`../../../src/catalog/data/${id}.json`];
   if (!loader) return null;
   try {
     const category = (await loader()).default;
-    await idbPut('catalog', id, category);
+    try {
+      await idbPut('catalog', key, category);
+    } catch {
+      // Cache write failure should not discard the loaded category.
+    }
     return category;
   } catch {
     return null;

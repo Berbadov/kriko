@@ -51,6 +51,9 @@ export default defineConfig({
     // pages fall back to a popup window there. Chrome and Firefox keep the panel.
     'build:manifestGenerated': (wxt, manifest) => {
       if (wxt.config.browser === 'edge') delete (manifest as { side_panel?: unknown }).side_panel;
+      if (Array.isArray(manifest.host_permissions)) {
+        manifest.host_permissions = manifest.host_permissions.filter((origin) => !WEB_AI_ORIGINS.includes(origin));
+      }
     },
   },
   vite: () => ({

@@ -117,7 +117,7 @@ export function marketName(country: string): string {
 export function marketFrom(gatewayCountry: unknown, locale: string = deviceRegion()): Market {
   const fromGateway = normalizeCountry(gatewayCountry);
   if (fromGateway) return { country: fromGateway, name: marketName(fromGateway), source: 'gateway' };
-  const fromLocale = regionFromLocale(locale);
+  const fromLocale = normalizeCountry(locale) || regionFromLocale(locale);
   if (/^[A-Z]{2}$/.test(fromLocale)) return { country: fromLocale, name: marketName(fromLocale), source: 'locale' };
   return { country: '', name: '', source: 'unknown' };
 }

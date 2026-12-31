@@ -40,7 +40,7 @@ async function runSearch(
       query,
       count,
       onDeviceUrl: localUrl,
-      hostedUrl: account?.hostedUrl ?? localUrl,
+      hostedUrl: account?.hostedUrl || undefined,
       token: account?.token,
       log: Boolean(settings.search.magnetLog),
       signal,
@@ -71,6 +71,24 @@ function isRoute(value: unknown): value is Route {
   return Boolean(value && typeof value === 'object' && typeof (value as Route).url === 'string' && typeof (value as Route).key === 'string');
 }
 
+async function searchWithKriko(
+  query: string,
+  count: number,
+  incomingRoute: unknown,
+  signal: AbortSignal | undefined,
+  settings: Settings,
+  session: StoredSession | null,
+  turn: string,
+  kind: RouteKind,
+): Promise<SearchOutcome> {
+  if (isRoute(incomingRoute) && incomingRoute.url && incomingRoute.key) {
+    return searchWeb(query, count, incomingRoute, signal);
+  }
+  if (!session?.token) return { hits: [], error: 'Kriko search needs a Kriko session. Sign in or add a search key.' };
+  const route = searchRoute({ gateway: settings.gateway, mistral: session.token }, turn, kind);
+  return searchWeb(query, count, route, signal);
+}
+
 async function searchWith(
   query: string,
   count: number,
@@ -86,19 +104,16 @@ async function searchWith(
   const provider = settings.search.provider;
   let outcome: SearchOutcome;
   if (provider === 'kriko') {
-    if (isRoute(incomingRoute) && incomingRoute.url && incomingRoute.key) {
-      outcome = await searchWeb(query, count, incomingRoute, signal);
-    } else {
-      if (!session?.token) return { hits: [], error: 'Kriko search needs a Kriko session. Sign in or add a search key.' };
-      const route = searchRoute({ gateway: settings.gateway, mistral: session.token }, turn, kind);
-      outcome = await searchWeb(query, count, route, signal);
-    }
+    outcome = await searchWithKriko(query, count, incomingRoute, signal, settings, session, turn, kind);
   } else {
     const primary = () => runSearch(provider, settings.search.apiKey, query, count, signal, settings, account);
     const backupProvider = settings.search.backup;
-    outcome = !backupProvider || backupProvider === 'kriko' || backupProvider === provider
-      ? await primary()
-      : await searchWithFallback(primary, () => runSearch(backupProvider, settings.search.backupApiKey, query, count, signal, settings, account));
+    const backup = !backupProvider || backupProvider === provider
+      ? null
+      : backupProvider === 'kriko'
+        ? () => searchWithKriko(query, count, incomingRoute, signal, settings, session, turn, kind)
+        : () => runSearch(backupProvider, settings.search.backupApiKey, query, count, signal, settings, account);
+    outcome = backup ? await searchWithFallback(primary, backup) : await primary();
   }
   if (!rules.length || !outcome.hits.length) return outcome;
   return { ...outcome, hits: applySourceRules(outcome.hits, rules) };
@@ -118,23 +133,35 @@ function stripHtml(html: string): string {
 }
 
 const READ_TIMEOUT_MS = 12_000;
+const MAX_REDIRECTS = 5;
 
-/** A fetch signal with a timeout of its own when the caller passed none, so a silent server cannot hang a check. */
+/** A fetch signal combining the caller's signal with a timeout, so a silent server cannot hang a check. */
 function readSignal(signal: AbortSignal | undefined, ms: number): { signal: AbortSignal; done(): void } {
-  if (signal) return { signal, done: () => undefined };
   const controller = new AbortController();
+  if (signal?.aborted) {
+    controller.abort();
+    return { signal: controller.signal, done: () => undefined };
+  }
   const timer = setTimeout(() => controller.abort(), ms);
-  return { signal: controller.signal, done: () => clearTimeout(timer) };
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  return {
+    signal: controller.signal,
+    done: () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    },
+  };
 }
 
-/** A public http(s) page address; loopback, link-local, credentials and other schemes are refused. */
+/** A public http(s) page address; loopback, private, CGNAT, IPv6 literals, credentials and other schemes are refused. */
 function readablePageUrl(value: string): string {
   try {
     const parsed = new URL(value.trim());
     const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return '';
-    if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host.startsWith('[') || host.endsWith('.local')) return '';
-    if (/^127\./.test(host) || /^0\./.test(host) || /^169\.254\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host)) return '';
+    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.includes(':')) return '';
+    if (/^127\./.test(host) || /^0\./.test(host) || /^169\.254\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)) return '';
     return parsed.toString();
   } catch {
     return '';
@@ -142,11 +169,28 @@ function readablePageUrl(value: string): string {
 }
 
 async function directRead(rawUrl: string, signal?: AbortSignal): Promise<{ title: string; pageText: string; error: string }> {
-  const url = readablePageUrl(rawUrl);
-  if (!url) return { title: '', pageText: '', error: 'That is not a readable page address.' };
+  let current = readablePageUrl(rawUrl);
+  if (!current) return { title: '', pageText: '', error: 'That is not a readable page address.' };
   const read = readSignal(signal, READ_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: read.signal });
+    let response: Response | null = null;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      response = await fetch(current, { signal: read.signal, redirect: 'manual' });
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers?.get?.('location');
+        if (!location) return { title: '', pageText: '', error: `The page answered ${response.status}.` };
+        if (hop === MAX_REDIRECTS) return { title: '', pageText: '', error: 'The page redirected too many times.' };
+        const next = readablePageUrl(new URL(location, current).toString());
+        if (!next) return { title: '', pageText: '', error: 'That redirect target is not a readable page address.' };
+        current = next;
+        continue;
+      }
+      break;
+    }
+    if (!response) return { title: '', pageText: '', error: 'The page could not be read from the browser.' };
+    if (response.url && !readablePageUrl(response.url)) {
+      return { title: '', pageText: '', error: 'That redirect target is not a readable page address.' };
+    }
     if (!response.ok) return { title: '', pageText: '', error: `The page answered ${response.status}.` };
     const html = await response.text();
     const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.trim() ?? '';

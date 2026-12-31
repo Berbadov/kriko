@@ -1,5 +1,6 @@
 import type { Source, Step } from '@engine/types';
 
+import { signedOut } from '../account/magnet';
 import { runKrikoTurn } from '../engine-bridge/turn';
 import { createSession, type StoredSession } from '../engine-bridge/session';
 import type { Priority } from '../priorities/model';
@@ -65,7 +66,7 @@ export async function analyzeComparison(input: {
 
   const seeded = await Promise.all(items.map((item) => enrichCompareItem(item, language)));
   let activeSession = input.session;
-  if (settings.route === 'kriko' && !activeSession) {
+  if (settings.route === 'kriko' && !activeSession && !(await signedOut())) {
     activeSession = await createSession(settings);
     input.onSession?.(activeSession);
   }
@@ -130,8 +131,8 @@ export async function analyzeComparison(input: {
     };
   }
 
-  const safeWinner = typeof parsed.winnerIndex === 'number' && parsed.winnerIndex >= 0 && parsed.winnerIndex < seeded.length
-    ? parsed.winnerIndex
+  const safeWinner = Number.isInteger(parsed.winnerIndex) && parsed.winnerIndex! >= 0 && parsed.winnerIndex! < seeded.length
+    ? parsed.winnerIndex!
     : 0;
 
   const updatedItems: CompareItem[] = seeded.map((item, col) => {
@@ -141,9 +142,9 @@ export async function analyzeComparison(input: {
       const value = String(row.values?.[col] ?? '').trim();
       if (!label || !value) continue;
       const citeNum = Array.isArray(row.sourceNums) ? (row.sourceNums[col] ?? row.sourceNums[0]) : undefined;
-      const source: Source | undefined = typeof citeNum === 'number'
-        ? (turn.sources.find((s) => s.n === citeNum) ?? turn.sources[col] ?? turn.sources[0])
-        : (turn.sources[col] ?? turn.sources[0]);
+      const source: Source | undefined = typeof citeNum === 'number' && Number.isInteger(citeNum) && citeNum > 0
+        ? turn.sources.find((s) => s.n === citeNum)
+        : undefined;
       const score = Array.isArray(row.scores) && typeof row.scores[col] === 'number'
         ? row.scores[col] ?? undefined
         : undefined;
@@ -151,7 +152,7 @@ export async function analyzeComparison(input: {
         label,
         value,
         ...(typeof score === 'number' && Number.isFinite(score) ? { score } : {}),
-        ...(row.winnerIndex === col ? { winner: true } : {}),
+        ...(Number.isInteger(row.winnerIndex) && row.winnerIndex === col ? { winner: true } : {}),
         ...(source ? { sourceHost: source.host, sourceUrl: source.url } : {}),
       });
     }

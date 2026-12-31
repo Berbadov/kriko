@@ -37,7 +37,14 @@ export interface BrowserApis {
   connectNative?: (name: string) => NativePort;
   connect?: (info?: { name?: string }) => RuntimePort;
   permissions?: { contains(permissions: { origins?: string[]; permissions?: string[] }): Promise<boolean> };
-  runtime?: { lastError?: { message?: string }; getURL?(path: string): string; sendMessage?(message: unknown): Promise<unknown> };
+  scripting?: { executeScript(details: { target: { tabId: number }; files: string[] }): Promise<unknown> };
+  runtime?: {
+    lastError?: { message?: string };
+    getURL?(path: string): string;
+    sendMessage?(message: unknown): Promise<unknown>;
+    connect?: (info?: { name?: string }) => RuntimePort;
+    connectNative?: (name: string) => NativePort;
+  };
   tabs?: {
     query(query: { url: string }): Promise<Array<{ id?: number; status?: string }>>;
     create(options: { url: string; active: boolean }): Promise<{ id?: number }>;
@@ -100,10 +107,11 @@ export async function runOnHostPort(
   onText: (delta: string) => void,
   signal?: AbortSignal,
 ): Promise<HostOutcome> {
-  if (!apis.connect) return { ok: false, reason: 'not-installed', error: 'This browser cannot reach the Kriko background.' };
+  const connect = apis.runtime?.connect?.bind(apis.runtime) ?? apis.connect?.bind(apis);
+  if (!connect) return { ok: false, reason: 'not-installed', error: 'This browser cannot reach the Kriko background.' };
   let port: RuntimePort;
   try {
-    port = apis.connect({ name: AGENTS_CHANNEL });
+    port = connect({ name: AGENTS_CHANNEL });
   } catch {
     return { ok: false, reason: 'not-installed', error: 'The Kriko background is not reachable. Reload the extension.' };
   }
@@ -214,7 +222,8 @@ export async function askWebSite(
   const message = { type: 'kriko:webai', op: 'ask', prompt: prompt.slice(0, 20_000), system: (options.system ?? '').slice(0, 4_000), timeoutMs: options.timeoutMs ?? 120_000 };
   let answer = await apis.tabs!.sendMessage(tabId, message).catch(() => null);
   if (answer === null) {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await apis.scripting?.executeScript({ target: { tabId }, files: ['/content-scripts/webai.js'] }).catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 250));
     answer = await apis.tabs!.sendMessage(tabId, message).catch(() => null);
   }
   return answer === null ? { ok: false, reason: 'unreachable', error: 'The chat tab did not answer. Reload it once and try again.' } : outcomeOf(answer, options.onText);

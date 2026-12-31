@@ -63,6 +63,10 @@ export async function handleMessage(raw, send, running, runner = runAgent) {
     return;
   }
   const id = message.id || randomUUID();
+  if (running.has(id)) {
+    send(result(id, { ok: false, error: 'A run with this id is already active.' }));
+    return;
+  }
   const controller = new AbortController();
   running.set(id, controller);
   send(event(id, 'status', 'Starting.'));
@@ -79,10 +83,19 @@ export async function handleMessage(raw, send, running, runner = runAgent) {
 export function serveNativeMessaging(input = process.stdin, output = process.stdout, { idleMs = 30_000, runner = runAgent, onIdle } = {}) {
   const running = new Map();
   let busy = 0;
+  const abortAll = () => {
+    for (const controller of running.values()) controller.abort();
+  };
   const send = (value) => {
-    if (output.writableEnded) return;
-    const frame = encodeMessage(value);
-    if (frame.length > MAX_MESSAGE_BYTES) return;
+    if (output.writableEnded || output.destroyed) return;
+    let frame = encodeMessage(value);
+    if (frame.length > MAX_MESSAGE_BYTES) {
+      const fallback = value?.id
+        ? result(value.id, { ok: false, error: 'The agent answer exceeded the native message size limit.' })
+        : { type: 'error', error: 'Response exceeded the native message size limit.' };
+      frame = encodeMessage(fallback);
+      if (frame.length > MAX_MESSAGE_BYTES) return;
+    }
     output.write(frame);
   };
   let idleTimer = null;
@@ -92,6 +105,10 @@ export function serveNativeMessaging(input = process.stdin, output = process.std
       if (busy === 0) onIdle?.();
     }, idleMs);
   };
+  output.on('error', () => {
+    abortAll();
+    if (idleTimer) clearTimeout(idleTimer);
+  });
   const framer = createFramer((raw) => {
     busy += 1;
     touch();
@@ -104,10 +121,12 @@ export function serveNativeMessaging(input = process.stdin, output = process.std
     try {
       framer(chunk);
     } catch {
+      abortAll();
       onIdle?.();
     }
   });
   input.on('end', () => {
+    abortAll();
     if (busy === 0) onIdle?.();
   });
   touch();

@@ -81,7 +81,10 @@ async function status() {
 }
 
 async function pair(id) {
-  if (!/^[a-p]{32}$/.test(id ?? '')) throw new Error('Pass the 32-letter extension id from the browser.');
+  const isChrome = /^[a-p]{32}$/.test(id ?? '');
+  const isFirefox = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id ?? '');
+  if (!isChrome && !isFirefox) throw new Error('Pass the 32-letter Chrome extension id or Firefox UUID from the browser.');
+  const origin = isFirefox ? `moz-extension://${id}` : `chrome-extension://${id}`;
   const file = join(homedir(), '.kriko', 'agents.config.json');
   let config = { origins: [] };
   try {
@@ -89,10 +92,10 @@ async function pair(id) {
   } catch {
     // First pairing writes a new file.
   }
-  const origins = [...new Set([...(Array.isArray(config.origins) ? config.origins : []), `chrome-extension://${id}`])];
+  const origins = [...new Set([...(Array.isArray(config.origins) ? config.origins : []), origin])];
   await mkdir(dirname(file), { recursive: true, mode: 0o700 });
   await writeFile(file, `${JSON.stringify({ origins }, null, 2)}\n`, { mode: 0o600 });
-  console.log(`Paired chrome-extension://${id} in ${file}`);
+  console.log(`Paired ${origin} in ${file}`);
 }
 
 async function serve() {

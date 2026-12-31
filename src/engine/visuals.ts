@@ -676,13 +676,43 @@ export function visualsToPlainText(source: string): string {
 export function numericValue(value: string | number | undefined): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const match = /^\s*(-?\d+(?:[.,]\d+)*)/.exec(value);
+  const match = /^\s*(?:(?:Mex|US|CA|AU|NZ|HK|NT|MX|C|A|S|R)?\$|[₺₼€£¥₹₩₽₪₴₸₱฿]|zł|Kč|Ft|TRY|USD|EUR|GBP|TL|[~≈])?\s*([\-−]?\d+(?:[.,]\d+)*)/i.exec(value);
   if (!match) return null;
-  const token = match[1];
-  // "1,299" is a thousands group; "4,5" is a decimal. A second mark would be
-  // malformed either way and is left to Number to refuse.
-  const plain = /^-?\d{1,3}(?:,\d{3})+$/.test(token) ? token.replace(/,/g, '') : token.replace(',', '.');
-  const number = Number(plain);
+  const raw = match[1].replace('−', '-');
+  const negative = raw.startsWith('-');
+  const token = negative ? raw.slice(1) : raw;
+  const lastDot = token.lastIndexOf('.');
+  const lastComma = token.lastIndexOf(',');
+  let plain: string;
+  if (lastDot >= 0 && lastComma >= 0) {
+    const decimal = lastDot > lastComma ? '.' : ',';
+    const group = decimal === '.' ? ',' : '.';
+    const intPart = token.slice(0, Math.max(lastDot, lastComma));
+    const tail = token.slice(Math.max(lastDot, lastComma) + 1);
+    if (!tail || intPart.includes(decimal)) return null;
+    const groups = intPart.split(group);
+    if (groups.length > 1 && (groups[0].length < 1 || groups[0].length > 3 || groups[0] === '0' || groups.slice(1).some((g) => g.length !== 3))) {
+      return null;
+    }
+    plain = `${groups.join('')}.${tail}`;
+  } else if (lastDot >= 0 || lastComma >= 0) {
+    const mark = lastDot >= 0 ? '.' : ',';
+    const parts = token.split(mark);
+    const tail = parts[parts.length - 1];
+    if (parts.length > 2) {
+      if (parts[0].length < 1 || parts[0].length > 3 || parts[0] === '0' || parts.slice(1).some((g) => g.length !== 3)) {
+        return null;
+      }
+      plain = parts.join('');
+    } else if (tail.length === 3 && parts[0].length >= 1 && parts[0].length <= 3 && parts[0] !== '0') {
+      plain = parts.join('');
+    } else {
+      plain = `${parts[0]}.${tail}`;
+    }
+  } else {
+    plain = token;
+  }
+  const number = Number(negative ? `-${plain}` : plain);
   return Number.isFinite(number) ? number : null;
 }
 

@@ -1,9 +1,9 @@
-import { idbGet, idbPut } from './idb';
+import { browser } from 'wxt/browser';
 
 /**
  * The products the reader pressed K on, newest first. One row per product, so
- * a second press moves the row up instead of adding a duplicate. Stored in the
- * existing IndexedDB `kv` store, beside the AsyncStorage shim's keys.
+ * a second press moves the row up instead of adding a duplicate. Stored in
+ * `browser.storage.local` so content scripts never touch webpage IndexedDB.
  */
 export interface RememberedProduct {
   key: string;
@@ -42,7 +42,8 @@ function clean(raw: unknown): RememberedProduct[] {
 
 export async function readRemembered(): Promise<RememberedProduct[]> {
   try {
-    return clean(await idbGet<unknown>('kv', KEY));
+    const stored = await browser.storage.local.get(KEY);
+    return clean(stored[KEY]);
   } catch {
     return [];
   }
@@ -56,6 +57,6 @@ export async function rememberProduct(product: Omit<RememberedProduct, 'at'> & {
   const rows = await readRemembered();
   const entry: RememberedProduct = { ...product, at: product.at ?? Date.now() };
   const next = [entry, ...rows.filter((row) => row.key !== entry.key)].slice(0, REMEMBERED_LIMIT);
-  await idbPut('kv', KEY, next);
+  await browser.storage.local.set({ [KEY]: next });
   return next;
 }

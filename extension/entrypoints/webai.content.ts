@@ -78,13 +78,43 @@ async function ask(message: WebAiAsk): Promise<WebAiAnswer> {
     : { ok: false, reason: 'unreachable', error: 'No reply appeared. The site may have changed its layout or the chat needs a sign-in.' };
 }
 
+export function createWebAiMessageListener(isValid: () => boolean, runAsk: (message: WebAiAsk) => Promise<WebAiAnswer> = ask) {
+  return (raw: unknown, _sender: unknown, sendResponse: (reply: WebAiAnswer) => void): boolean | undefined => {
+    if (!isValid() || !isAsk(raw)) return undefined;
+    void runAsk(raw)
+      .then(sendResponse, () => sendResponse({ ok: false, reason: 'unreachable', error: 'The chat page failed to answer.' }));
+    return true;
+  };
+}
+
 export default defineContentScript({
   matches: ['https://gemini.google.com/*', 'https://claude.ai/*', 'https://chatgpt.com/*'],
+  registration: 'runtime',
   runAt: 'document_idle',
   main(ctx) {
-    browser.runtime.onMessage.addListener((raw: unknown) => {
+    const marker = document.documentElement;
+    if (marker.dataset.krikoWebAi) return;
+    marker.dataset.krikoWebAi = '1';
+    const callbackListener = createWebAiMessageListener(() => ctx.isValid);
+    const nativeChrome = (globalThis as unknown as {
+      chrome?: { runtime?: { onMessage?: { addListener(fn: typeof callbackListener): void; removeListener?(fn: typeof callbackListener): void } } };
+    }).chrome;
+    if (nativeChrome?.runtime?.onMessage) {
+      nativeChrome.runtime.onMessage.addListener(callbackListener);
+      ctx.onInvalidated(() => {
+        nativeChrome.runtime?.onMessage?.removeListener?.(callbackListener);
+        delete marker.dataset.krikoWebAi;
+      });
+      return;
+    }
+    const promiseListener = (raw: unknown) => {
       if (!ctx.isValid || !isAsk(raw)) return undefined;
       return ask(raw);
+    };
+    browser.runtime.onMessage.addListener(promiseListener);
+    ctx.onInvalidated(() => {
+      browser.runtime.onMessage.removeListener(promiseListener);
+      delete marker.dataset.krikoWebAi;
     });
   },
 });

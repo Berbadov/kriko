@@ -103,14 +103,15 @@ export function quotaOf(value: unknown): QuotaSnapshot | null {
 
 export function quotaLabel(quota: QuotaSnapshot | null, language: 'en' | 'tr'): string {
   if (!quota || quota.questionsLimit <= 0) return language === 'tr' ? 'Kota bilinmiyor' : 'Quota unknown';
+  const count = quota.questionsLeft;
   if (quota.period === 'month') {
     return language === 'tr'
-      ? `${quota.questionsLeft} kontrol kaldı`
-      : `${quota.questionsLeft} checks left`;
+      ? `${count} kontrol kaldı`
+      : `${count} ${count === 1 ? 'check' : 'checks'} left`;
   }
   return language === 'tr'
-    ? `Bugün yaklaşık ${quota.questionsLeft} soru kaldı`
-    : `About ${quota.questionsLeft} questions left today`;
+    ? `Bugün yaklaşık ${count} soru kaldı`
+    : `About ${count} ${count === 1 ? 'question' : 'questions'} left today`;
 }
 
 export function quotaFromHeaders(headers: Headers): QuotaSnapshot | null {
@@ -202,16 +203,30 @@ export async function refreshAccount(settings: Settings): Promise<StoredSession 
   }
 }
 
-export function googleAuthUrl(clientId: string, redirectUri: string, nonce: string): string {
+export function googleAuthUrl(clientId: string, redirectUri: string, nonce: string, state = ''): string {
   const params = new URLSearchParams({
     client_id: clientId,
     response_type: 'id_token',
     scope: 'openid email profile',
     redirect_uri: redirectUri,
     nonce,
+    ...(state ? { state } : {}),
     prompt: 'select_account',
   });
   return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+}
+
+function jwtPayload(token: string): Record<string, unknown> | null {
+  const parts = token.split('.');
+  if (parts.length !== 3 || !parts[1]) return null;
+  try {
+    const padded = parts[1].replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(parts[1].length / 4) * 4, '=');
+    const bytes = Uint8Array.from(atob(padded), (ch) => ch.charCodeAt(0));
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function signInWithGoogle(settings: Settings, clientId: string): Promise<StoredSession> {
@@ -219,13 +234,16 @@ export async function signInWithGoogle(settings: Settings, clientId: string): Pr
   const redirectUri = browser.identity.getRedirectURL() ?? '';
   if (!redirectUri) throw new ProviderError(400, 'This browser did not provide a sign-in redirect address.');
   const nonce = crypto.randomUUID();
-  const url = googleAuthUrl(clientId, redirectUri, nonce);
+  const state = crypto.randomUUID();
+  const url = googleAuthUrl(clientId, redirectUri, nonce, state);
   const result = await browser.identity.launchWebAuthFlow({ url, interactive: true });
   if (!result) throw new ProviderError(401, 'Google sign-in closed before it returned a result.');
   const fragment = new URL(result).hash.replace(/^#/, '');
   const params = new URLSearchParams(fragment);
+  if (params.get('state') !== state) throw new ProviderError(401, 'Google sign-in state did not match.');
   const idToken = params.get('id_token') ?? '';
   if (!idToken) throw new ProviderError(401, 'Google sign-in did not return an identity token.');
+  if (jwtPayload(idToken)?.nonce !== nonce) throw new ProviderError(401, 'Google sign-in nonce did not match.');
   const device = await deviceId();
   const response = await fetch(`${settings.gateway.replace(/\/+$/, '')}/v1/auth/google`, {
     method: 'POST',

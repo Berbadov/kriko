@@ -35,10 +35,7 @@ export function originPatternOf(url: string): string | null {
   try {
     const parsed = new URL(url.trim());
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-    if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
-      return `http://${parsed.hostname}/*`;
-    }
-    return `${parsed.origin}/*`;
+    return `${parsed.protocol}//${parsed.hostname}/*`;
   } catch {
     return null;
   }

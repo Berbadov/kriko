@@ -5,10 +5,18 @@ import { rankHits } from '@engine/sourceRank';
 import { probe } from '../magnet/client';
 
 const TIMEOUT_MS = 12_000;
+const MAGNET_SEARCH_TIMEOUT_MS = 20_000;
 
-async function post(url: string, headers: Record<string, string>, body: unknown, signal?: AbortSignal): Promise<Record<string, unknown>> {
+async function post(
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  signal?: AbortSignal,
+  timeoutMs = TIMEOUT_MS,
+): Promise<Record<string, unknown>> {
+  if (signal?.aborted) throw new Error('The search was cancelled.');
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const onAbort = () => controller.abort();
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
@@ -27,9 +35,15 @@ async function post(url: string, headers: Record<string, string>, body: unknown,
   }
 }
 
-async function get(url: string, headers: Record<string, string>, signal?: AbortSignal): Promise<Record<string, unknown>> {
+async function get(
+  url: string,
+  headers: Record<string, string>,
+  signal?: AbortSignal,
+  timeoutMs = TIMEOUT_MS,
+): Promise<Record<string, unknown>> {
+  if (signal?.aborted) throw new Error('The search was cancelled.');
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const onAbort = () => controller.abort();
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
@@ -165,7 +179,7 @@ export async function magnetSearch(
       k: Math.max(1, Math.min(count, 8)),
       fetch: true,
       budget_ms: 14_000,
-    }, signal);
+    }, signal, MAGNET_SEARCH_TIMEOUT_MS);
     const hits = rows(data.results)
       .map((row) => hit(
         text(row.url),

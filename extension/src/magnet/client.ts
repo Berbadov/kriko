@@ -103,6 +103,7 @@ function timeout(): MagnetError {
 }
 
 async function request(url: string, init: RequestInit, timeoutMs: number, signal?: AbortSignal): Promise<Response> {
+  if (signal?.aborted) throw timeout();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const onAbort = () => controller.abort();

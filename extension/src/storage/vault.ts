@@ -1,4 +1,4 @@
-import { idbDelete, idbGetAll, idbPut } from './idb';
+import { idbGet, idbGetAll, idbPut, openDb } from './idb';
 
 export interface VaultItem {
   id: string;
@@ -23,8 +23,16 @@ export async function saveVaultItem(item: VaultItem): Promise<void> {
 }
 
 export async function deleteVaultItem(item: VaultItem): Promise<void> {
-  await idbDelete(STORE, item.id);
-  if (item.photoId) await idbDelete(PHOTOS, item.photoId);
+  const db = await openDb();
+  const stores = item.photoId ? [STORE, PHOTOS] : [STORE];
+  const tx = db.transaction(stores, 'readwrite');
+  tx.objectStore(STORE).delete(item.id);
+  if (item.photoId) tx.objectStore(PHOTOS).delete(item.photoId);
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('The vault item could not be deleted.'));
+    tx.onabort = () => reject(tx.error ?? new Error('The vault item deletion was aborted.'));
+  });
 }
 
 export async function savePhoto(id: string, blob: Blob): Promise<void> {
@@ -32,7 +40,7 @@ export async function savePhoto(id: string, blob: Blob): Promise<void> {
 }
 
 export async function loadPhoto(id: string): Promise<Blob | null> {
-  return (await (await import('./idb')).idbGet<Blob>(PHOTOS, id)) ?? null;
+  return (await idbGet<Blob>(PHOTOS, id)) ?? null;
 }
 
 export function vaultId(): string {

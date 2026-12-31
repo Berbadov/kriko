@@ -2,7 +2,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { event, parseMessage, result } from './protocol.mjs';
 import { detect, runAgent } from './runner.mjs';
@@ -10,6 +10,21 @@ import { detect, runAgent } from './runner.mjs';
 export const SERVER_HOST = '127.0.0.1';
 export const SERVER_PORT = 8787;
 export const MAX_BODY_BYTES = 512 * 1024;
+export const MAX_CONCURRENT_RUNS = 2;
+
+const CHROME_ID = /^[a-p]{32}$/;
+const FIREFOX_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isAllowedExtensionOrigin(origin) {
+  try {
+    const parsed = new URL(String(origin ?? ''));
+    if (parsed.protocol === 'chrome-extension:') return CHROME_ID.test(parsed.hostname);
+    if (parsed.protocol === 'moz-extension:') return CHROME_ID.test(parsed.hostname) || FIREFOX_UUID.test(parsed.hostname);
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 export function krikoHome(home = homedir()) {
   return join(home, '.kriko');
@@ -31,7 +46,7 @@ export async function loadToken(file = tokenFile()) {
     // Generated below on first run.
   }
   const token = randomBytes(32).toString('base64url');
-  await mkdir(join(file, '..'), { recursive: true, mode: 0o700 });
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
   await writeFile(file, `${token}\n`, { mode: 0o600 });
   await chmod(file, 0o600).catch(() => undefined);
   return token;
@@ -40,7 +55,7 @@ export async function loadToken(file = tokenFile()) {
 export async function loadConfig(file = configFile()) {
   try {
     const parsed = JSON.parse(await readFile(file, 'utf8'));
-    const origins = Array.isArray(parsed?.origins) ? parsed.origins.filter((origin) => typeof origin === 'string' && /^(chrome|moz)-extension:\/\/[a-p]{32}$/.test(origin)) : [];
+    const origins = Array.isArray(parsed?.origins) ? parsed.origins.filter((origin) => typeof origin === 'string' && isAllowedExtensionOrigin(origin)) : [];
     return { origins, file };
   } catch {
     return { origins: [], file };
@@ -48,7 +63,7 @@ export async function loadConfig(file = configFile()) {
 }
 
 export async function saveConfig(file, origins) {
-  await mkdir(krikoHome(), { recursive: true, mode: 0o700 });
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
   await writeFile(file, `${JSON.stringify({ origins }, null, 2)}\n`, { mode: 0o600 });
 }
 
@@ -64,17 +79,15 @@ export function allowedOrigins(extensionIds, port = SERVER_PORT) {
 export function originOk(headers, port) {
   const host = String(headers.host ?? '').toLowerCase();
   if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(host)) return false;
-  try {
-    const origin = new URL(String(headers.origin ?? ''));
-    return (origin.protocol === 'chrome-extension:' || origin.protocol === 'moz-extension:') && /^[a-p]{32}$/.test(origin.hostname);
-  } catch {
-    return false;
-  }
+  return isAllowedExtensionOrigin(headers.origin);
 }
 
 function tokenMatches(given, expected) {
-  if (typeof given !== 'string' || given.length !== expected.length) return false;
-  return timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  if (typeof given !== 'string' || typeof expected !== 'string') return false;
+  const a = Buffer.from(given, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }
 
 export function checkRequest(headers, expected, options = {}) {
@@ -170,14 +183,16 @@ export async function startServer(options = {}) {
     try {
       await handle(request, response);
     } catch {
-      sendJson(response, 500, { ok: false, error: 'The agent host failed.' });
+      if (!response.headersSent) sendJson(response, 500, { ok: false, error: 'The agent host failed.' });
+      else response.end();
     }
   });
   const handle = async (request, response) => {
     const url = new URL(request.url ?? '/', `http://127.0.0.1:${bound}`);
     if (request.method === 'OPTIONS' && originOk(request.headers, bound)) {
       const origin = String(request.headers.origin);
-      response.writeHead(204, cors(config.origins.includes(origin) ? origin : undefined));
+      const allow = url.pathname === '/v1/pair' || config.origins.includes(origin);
+      response.writeHead(204, cors(allow ? origin : undefined));
       response.end();
       return;
     }
@@ -208,8 +223,8 @@ export async function startServer(options = {}) {
       return;
     }
     const body = await readJson(request);
-    if (!body.ok) {
-      sendJson(response, 400, { ok: false, error: body.error }, checked.origin);
+    if (!body.ok || !body.value || typeof body.value !== 'object' || Array.isArray(body.value)) {
+      sendJson(response, 400, { ok: false, error: body.ok ? 'Request body must be a JSON object.' : body.error }, checked.origin);
       return;
     }
     const parsed = parseMessage({ ...body.value, id: url.pathname === '/v1/cancel' ? body.value.id : randomUUID() });
@@ -217,14 +232,30 @@ export async function startServer(options = {}) {
       sendJson(response, 400, { ok: false, error: parsed.error }, checked.origin);
       return;
     }
-    if (parsed.message.type === 'cancel') {
+    if (url.pathname === '/v1/cancel') {
+      if (parsed.message.type !== 'cancel') {
+        sendJson(response, 400, { ok: false, error: 'Expected cancel message.' }, checked.origin);
+        return;
+      }
       running.get(parsed.message.id)?.abort();
       sendJson(response, 200, { ok: true }, checked.origin);
+      return;
+    }
+    if (parsed.message.type !== 'run') {
+      sendJson(response, 400, { ok: false, error: 'Expected run message.' }, checked.origin);
+      return;
+    }
+    if (running.size >= MAX_CONCURRENT_RUNS) {
+      sendJson(response, 429, { ok: false, error: 'Two agent runs are already going. Wait for one to finish.' }, checked.origin);
       return;
     }
     const id = parsed.message.id;
     const controller = new AbortController();
     running.set(id, controller);
+    const onClose = () => {
+      if (!response.writableEnded) controller.abort();
+    };
+    response.on('close', onClose);
     response.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       ...cors(checked.origin),
@@ -240,8 +271,9 @@ export async function startServer(options = {}) {
     } catch (error) {
       write(result(id, { ok: false, error: error instanceof Error ? error.message : 'The agent failed.' }));
     } finally {
+      response.off('close', onClose);
       running.delete(id);
-      response.end();
+      if (!response.writableEnded) response.end();
     }
   };
 
@@ -253,6 +285,7 @@ export async function startServer(options = {}) {
     token,
     origins: config.origins,
     close: () => new Promise((resolve) => {
+      for (const controller of running.values()) controller.abort();
       server.close(() => resolve());
       server.closeAllConnections();
     }),

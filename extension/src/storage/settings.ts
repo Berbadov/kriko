@@ -40,6 +40,20 @@ function transparencyOf(value: unknown): PanelTransparency {
   return DEFAULT_SETTINGS.transparency;
 }
 
+function gatewayUrl(value: unknown): string {
+  const raw = text(value, 300);
+  if (!raw) return DEFAULT_SETTINGS.gateway;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.username || parsed.password) return DEFAULT_SETTINGS.gateway;
+    if (parsed.protocol === 'https:') return raw;
+    if (parsed.protocol === 'http:' && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost')) return raw;
+    return DEFAULT_SETTINGS.gateway;
+  } catch {
+    return DEFAULT_SETTINGS.gateway;
+  }
+}
+
 export function normalizeSettings(raw: unknown): Settings {
   const value = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const own = value.own && typeof value.own === 'object' ? (value.own as Record<string, unknown>) : {};
@@ -63,7 +77,7 @@ export function normalizeSettings(raw: unknown): Settings {
     firstRun: bool(value.firstRun, true),
     language: value.language === 'tr' ? 'tr' : 'en',
     currency: isCurrency(value.currency) ? value.currency : DEFAULT_SETTINGS.currency,
-    gateway: text(value.gateway, 300) || DEFAULT_SETTINGS.gateway,
+    gateway: gatewayUrl(value.gateway),
     surface: value.surface === 'sidepanel' ? 'sidepanel' : 'hover',
     theme: value.theme === 'light' || value.theme === 'dark' ? value.theme : 'system',
     transparency: transparencyOf(value.transparency),

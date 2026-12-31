@@ -727,6 +727,7 @@ async function callModel(request: ModelRequest): Promise<Completion> {
     payload.tool_choice = request.requireTools ? 'required' : 'auto';
   }
 
+  let completed = false;
   try {
     await streamChat(request.endpoint ?? MISTRAL_URL, request.apiKey, payload, {
       signal: request.signal,
@@ -788,8 +789,13 @@ async function callModel(request: ModelRequest): Promise<Completion> {
         }
       },
     });
+    completed = true;
   } finally {
-    flush();
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    if (completed && !request.signal?.aborted) flush();
   }
 
   if (finish === 'length') {

@@ -65,17 +65,47 @@ function flatten(value: unknown, out: Json[]): void {
   if (node.mainEntity) flatten(node.mainEntity, out);
   if (node.itemListElement) flatten(node.itemListElement, out);
   if (node.item) flatten(node.item, out);
+  if (node.hasVariant) flatten(node.hasVariant, out);
+  if (node.object) flatten(node.object, out);
+  if (node.potentialAction) flatten(node.potentialAction, out);
+}
+
+function listOf(value: unknown): Json[] {
+  const raw = Array.isArray(value) ? value : value === undefined ? [] : [value];
+  return raw.map(record).filter((entry): entry is Json => entry !== null);
+}
+
+function isStruckPriceSpec(spec: Json): boolean {
+  return /strikethrough|list[-_]?price|msrp|rrp|was[-_]?price|old[-_]?price/i.test(string(spec.priceType));
+}
+
+function isSalePriceSpec(spec: Json): boolean {
+  return /sale[-_]?price|discounted/i.test(string(spec.priceType));
+}
+
+function activePriceSpec(offer: Json): Json | null {
+  const specs = listOf(offer.priceSpecification).filter((spec) => !isStruckPriceSpec(spec) && spec.price !== undefined);
+  return specs.find(isSalePriceSpec) ?? specs[0] ?? null;
 }
 
 function offerOf(node: Json): Json | null {
-  const offers = node.offers;
-  const list = Array.isArray(offers) ? offers : [offers];
-  for (const raw of list) {
-    const offer = record(raw);
-    if (!offer) continue;
-    if (hasType(offer, 'Offer') || offer.price !== undefined || offer.lowPrice !== undefined) return offer;
-    const nested = record(offer.offers);
-    if (nested) return nested;
+  const fromOffers = (value: unknown): Json | null => {
+    for (const offer of listOf(value)) {
+      if (hasType(offer, 'Offer') || offer.price !== undefined || offer.lowPrice !== undefined || activePriceSpec(offer)) {
+        return offer;
+      }
+      const nested = fromOffers(offer.offers);
+      if (nested) return nested;
+    }
+    return null;
+  };
+  const direct = fromOffers(node.offers);
+  if (direct) return direct;
+  const directSpec = activePriceSpec(node);
+  if (directSpec) return { price: directSpec.price, priceCurrency: directSpec.priceCurrency, availability: node.availability };
+  for (const variant of listOf(node.hasVariant)) {
+    const found = offerOf(variant);
+    if (found) return found;
   }
   return null;
 }
@@ -83,7 +113,7 @@ function offerOf(node: Json): Json | null {
 function availabilityOf(offer: Json | null): boolean | null {
   const value = string(offer?.availability).toLowerCase();
   if (!value) return null;
-  if (value.includes('outofstock') || value.includes('soldout') || value.includes('discontinued')) return false;
+  if (value.includes('outofstock') || value.includes('soldout') || value.includes('discontinued') || value.includes('unavailable')) return false;
   if (value.includes('instock') || value.includes('limitedavailability') || value.includes('onlineonly')) return true;
   return null;
 }
@@ -106,12 +136,13 @@ function productOf(node: Json): PageProduct | null {
   const title = string(node.name) || string(node.headline);
   if (!title) return null;
   const offer = offerOf(node);
+  const spec = offer ? activePriceSpec(offer) : null;
   const brand = strings(node.brand)[0] ?? string(node.manufacturer);
   const model = string(node.model) || string(node.sku) || string(node.mpn) || string(node.gtin13);
   const low = string(offer?.lowPrice);
   const high = string(offer?.highPrice);
-  const price = string(offer?.price) || (low ? (high && high !== low ? `${low}–${high}` : low) : '');
-  const currency = string(offer?.priceCurrency).toUpperCase();
+  const price = string(spec?.price) || string(offer?.price) || (low ? (high && high !== low ? `${low}–${high}` : low) : '');
+  const currency = (string(spec?.priceCurrency) || string(offer?.priceCurrency)).toUpperCase();
   const image = strings(node.image)[0] ?? string(node.thumbnailUrl);
   return {
     url: string(node.url) || string(offer?.url),
@@ -159,15 +190,28 @@ function fromOpenGraph(snapshot: RawPageSnapshot): PageProduct | null {
   };
 }
 
+function httpUrl(value: string, base: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  try {
+    const resolved = base ? new URL(trimmed, base) : new URL(trimmed);
+    return resolved.protocol === 'http:' || resolved.protocol === 'https:' ? resolved.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
 function finalize(product: PageProduct, snapshot: RawPageSnapshot): PageProduct {
-  const url = product.url || snapshot.url;
+  const baseUrl = httpUrl(snapshot.url, '');
+  const url = httpUrl(product.url, baseUrl) || baseUrl;
+  const imageUrl = httpUrl(product.imageUrl, baseUrl || url);
   let host = '';
   try {
-    host = new URL(url).hostname.replace(/^www\./, '');
+    if (url) host = new URL(url).hostname.replace(/^www\./, '');
   } catch {
     // The snapshot URL is not usable; the product still carries its own title.
   }
-  return { ...product, url, host };
+  return { ...product, url, imageUrl, host };
 }
 
 export function readProduct(snapshot: RawPageSnapshot): PageProduct | null {
