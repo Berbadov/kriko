@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import {
   connectionCheck,
@@ -13,11 +13,12 @@ import { requestProviderOrigins } from '../providers/permissions';
 import type { Settings } from '../providers/types';
 
 function StatusChip(props: { label: string; on: boolean }) {
-  return <span className="chip" aria-pressed={props.on}>{props.label}</span>;
+  return <span className={`chip${props.on ? ' is-on' : ''}`}>{props.label}</span>;
 }
 
 export function MagnetSettings(props: { settings: Settings; onSave: (patch: Partial<Settings>) => Promise<unknown> }) {
   const tr = props.settings.language === 'tr';
+  const idPrefix = useId();
   const [account, setAccount] = useState<MagnetAccount | null>(null);
   const [device, setDevice] = useState<boolean | null>(null);
   const [deviceDetail, setDeviceDetail] = useState('');
@@ -61,7 +62,7 @@ export function MagnetSettings(props: { settings: Settings; onSave: (patch: Part
         ? (tr ? 'Giriş yapıldı' : 'Signed in')
         : `${tr ? 'Belirteç kaydedildi, Magnet yanıt vermedi' : 'Token saved, Magnet did not answer'}: ${health.detail}`);
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Sign-in failed.');
+      setStatus(error instanceof Error ? error.message : (tr ? 'Giriş başarısız.' : 'Sign-in failed.'));
     }
   };
 
@@ -111,8 +112,9 @@ export function MagnetSettings(props: { settings: Settings; onSave: (patch: Part
         </span>
       </div>
       <div className="field">
-        <span>{tr ? 'Barındırılan Magnet adresi (isteğe bağlı)' : 'Hosted Magnet address (optional)'}</span>
+        <label htmlFor={`${idPrefix}-url`} className="label">{tr ? 'Barındırılan Magnet adresi (isteğe bağlı)' : 'Hosted Magnet address (optional)'}</label>
         <input
+          id={`${idPrefix}-url`}
           className="input"
           value={hostedUrl}
           placeholder="https://magnet.example.com"
@@ -140,7 +142,9 @@ export function MagnetSettings(props: { settings: Settings; onSave: (patch: Part
             </button>
           ) : (
             <>
+              <label htmlFor={`${idPrefix}-token`} className="label">{tr ? 'Erişim belirteci' : 'Access token'}</label>
               <input
+                id={`${idPrefix}-token`}
                 className="input"
                 type="password"
                 autoComplete="off"

@@ -21,7 +21,7 @@ import { greetingFor } from '../../../src/components/greeting';
 import { answerLanguage } from '../i18n/answer';
 import { extractFollowups } from '@engine/followups';
 import { addCompareItem, makeItem } from '../compare/store';
-import { addWatch } from '../prices/store';
+import { addWatch, loadWatches } from '../prices/store';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { PageCard } from './PageCard';
@@ -77,14 +77,21 @@ export function ChatView(props: {
   const abort = useRef<AbortController | null>(null);
   const openedRef = useRef<ThreadRecord | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const screenRef = useRef<HTMLElement | null>(null);
+  const modeWrapRef = useRef<HTMLDivElement | null>(null);
+  const moreWrapRef = useRef<HTMLDivElement | null>(null);
+  const pinnedProductRef = useRef(false);
   const [suggestionIndex, setSuggestionIndex] = useState(-1);
+  const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
   const [sourceSheet, setSourceSheet] = useState<{ items: Source[]; tr: boolean } | null>(null);
   const [compareItems, setCompareItems] = useCompareItems();
-  const [tracked, setTracked] = useState(false);
+  const [trackedUrls, setTrackedUrls] = useState<Set<string>>(new Set());
   const [moreOpen, setMoreOpen] = useState(false);
   const [copied, setCopied] = useState('');
   const [pageNotice, setPageNotice] = useState('');
   const [rememberedKeys, setRememberedKeys] = useState<Set<string>>(new Set());
+
+  useEffect(() => () => { abort.current?.abort(); }, []);
 
   useEffect(() => {
     if (!sourceSheet && !modeMenuOpen && !moreOpen) return;
@@ -95,8 +102,18 @@ export function ChatView(props: {
       else if (modeMenuOpen) setModeMenuOpen(false);
       else if (moreOpen) setMoreOpen(false);
     };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (modeMenuOpen && !modeWrapRef.current?.contains(target)) setModeMenuOpen(false);
+      if (moreOpen && !moreWrapRef.current?.contains(target)) setMoreOpen(false);
+    };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
   }, [sourceSheet, modeMenuOpen, moreOpen]);
 
   const commit = (next: ThreadRecord | null) => {
@@ -108,13 +125,19 @@ export function ChatView(props: {
     let alive = true;
     const load = () => {
       void sendMessage<PageReadResult>({ type: 'page:read' })
-        .then((result) => { if (alive) setPage((current) => preferredPageRead(current, result)); })
+        .then((result) => { if (alive) setPage((current) => preferredPageRead(current, result, pinnedProductRef.current)); })
+        .catch(() => undefined);
+    };
+    const loadTracked = () => {
+      void loadWatches()
+        .then((rows) => { if (alive) setTrackedUrls(new Set(rows.map((row) => row.url).filter(Boolean))); })
         .catch(() => undefined);
     };
     load();
-    const loadRemembered = () => void readRemembered().then((rows) => setRememberedKeys(new Set(rows.map((row) => row.key)))).catch(() => undefined);
+    loadTracked();
+    const loadRemembered = () => void readRemembered().then((rows) => { if (alive) setRememberedKeys(new Set(rows.map((row) => row.key))); }).catch(() => undefined);
     loadRemembered();
-    const onVisible = () => { if (document.visibilityState === 'visible') { load(); loadRemembered(); } };
+    const onVisible = () => { if (document.visibilityState === 'visible') { load(); loadRemembered(); loadTracked(); } };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       alive = false;
@@ -127,17 +150,38 @@ export function ChatView(props: {
     openedRef.current = props.opened;
     commit(props.opened);
     setReading(null);
-    props.onTitle(props.opened.title);
+    props.onTitle(props.opened.messages.length ? props.opened.title : '');
     props.onOpened();
   }, [props.opened]);
 
   useEffect(() => {
     if (!props.pending) return;
     setInput(props.pending.question);
-    if (props.pending.product) setPage({ product: productForKey(props.pending.product), url: props.pending.product.url, title: props.pending.product.title });
+    setSuggestionsDismissed(false);
+    if (props.pending.product) {
+      pinnedProductRef.current = true;
+      setPage({ product: productForKey(props.pending.product), url: props.pending.product.url, title: props.pending.product.title });
+    } else {
+      pinnedProductRef.current = false;
+    }
     props.onConsumePending();
     inputRef.current?.focus();
   }, [props.pending]);
+
+  useEffect(() => {
+    const area = inputRef.current;
+    if (!area) return;
+    area.style.height = 'auto';
+    area.style.height = `${Math.min(132, area.scrollHeight)}px`;
+  }, [input]);
+
+  const messageCount = thread?.messages.length ?? 0;
+  const lastMessageTextLen = thread?.messages.at(-1)?.text?.length ?? 0;
+  useEffect(() => {
+    const el = screenRef.current;
+    if (!el || !messageCount) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messageCount, lastMessageTextLen, liveSteps.length]);
 
   const lastAssistant = thread?.messages.filter((message) => message.role === 'assistant').at(-1) ?? null;
   const sources = lastAssistant?.sources ?? [];
@@ -154,14 +198,15 @@ export function ChatView(props: {
   const showUpgrade = props.settings.route === 'kriko' && !running && upgrade.kind !== 'none' && (upgradeFromTurn || quotaFresh);
   const composerLeft = props.settings.route === 'kriko' ? checksLeftHint(props.session?.plan, sessionQuota) : null;
   const suggestions = useMemo(
-    () => (input.trim() && !running ? suggestionsFor(input, props.settings.language, thread?.messages ?? []) : []),
-    [input, running, thread?.messages, props.settings.language],
+    () => (input.trim() && !running && !suggestionsDismissed ? suggestionsFor(input, props.settings.language, thread?.messages ?? []) : []),
+    [input, running, suggestionsDismissed, thread?.messages, props.settings.language],
   );
 
   useEffect(() => setSuggestionIndex(-1), [input]);
 
   const pickSuggestion = (suggestion: Suggestion) => {
     setInput(suggestion.text);
+    setSuggestionsDismissed(false);
     if (suggestion.mode) setMode(suggestion.mode);
     setSuggestionIndex(-1);
     inputRef.current?.focus();
@@ -273,7 +318,7 @@ export function ChatView(props: {
       if (result.error) setError(result.error);
       if (props.settings.route === 'kriko' && session) void refreshAccount(props.settings).then((fresh) => fresh && props.onSession(fresh));
     } catch (failure) {
-      const message = failure instanceof Error ? failure.message : 'The turn could not run.';
+      const message = failure instanceof Error ? failure.message : (tr ? 'Yanıt çalıştırılamadı.' : 'The turn could not run.');
       setError(message);
       patch((item) => ({ ...item, pending: false, error: message }));
       if (threadRef.current) void saveThread(threadRef.current);
@@ -291,6 +336,7 @@ export function ChatView(props: {
   const readThisPage = async () => {
     setError('');
     setPageNotice('');
+    pinnedProductRef.current = false;
     const includeShot = shotWanted && props.settings.route === 'kriko';
     const result = await sendMessage<PageReadResult>({ type: 'page:read', includeShot });
     setPage(result);
@@ -314,7 +360,7 @@ export function ChatView(props: {
             : `Should I buy the ${identified}? What is known to go wrong?`);
         }
       } catch (failure) {
-        setError(failure instanceof Error ? failure.message : 'The screenshot could not be read.');
+        setError(failure instanceof Error ? failure.message : (tr ? 'Ekran görüntüsü okunamadı.' : 'The screenshot could not be read.'));
       }
     }
     if (result.product) {
@@ -367,16 +413,17 @@ export function ChatView(props: {
   const trackPage = async () => {
     const product = page?.product;
     if (!product) return;
+    setError('');
     try {
-      await addWatch({
+      const watches = await addWatch({
         url: product.url,
         name: product.title,
         currency: product.currency || props.settings.currency,
         intervalHours: 24,
       });
-      setTracked(true);
-    } catch {
-      setTracked(true);
+      setTrackedUrls(new Set(watches.map((watch) => watch.url).filter(Boolean)));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : (tr ? 'Ürün takibe eklenemedi.' : 'Could not track this product.'));
     }
   };
 
@@ -483,14 +530,14 @@ export function ChatView(props: {
 
   return (
     <div className="chat-app">
-      <main className="screen">
+      <main className="screen" ref={screenRef}>
         {!thread || !thread.messages.length ? (
           <div className="stack landing">
             {page?.product && (
               <PageCard
                 product={page.product}
                 tr={tr}
-                tracking={tracked}
+                tracking={Boolean(page.product.url && trackedUrls.has(page.product.url))}
                 compared={compareItems.some((item) => item.url && item.url === page.product?.url)}
                 onCheck={askPage}
                 onTrack={() => void trackPage()}
@@ -557,7 +604,7 @@ export function ChatView(props: {
                         </h2>
                         {(message.sources?.length ?? 0) > 0 && (
                           <button type="button" className="answer-sub source-open" onClick={() => setSourceSheet({ items: message.sources ?? [], tr: isAnswerTr(message.text) })}>
-                            {message.sources!.length} {isAnswerTr(message.text) ? 'kaynak' : 'sources'}
+                            {message.sources!.length} {isAnswerTr(message.text) ? 'kaynak' : message.sources!.length === 1 ? 'source' : 'sources'}
                           </button>
                         )}
                       </div>
@@ -638,8 +685,18 @@ export function ChatView(props: {
                           <Icon name="flag" size={18} />
                         </a>
                         <IconButton icon="refresh" label={tr ? 'Yeniden yanıtla' : 'Regenerate'} onClick={regenerate} />
-                        <div className="more-wrap">
-                          <IconButton icon="more" label={tr ? 'Daha fazla' : 'More'} onClick={() => setMoreOpen((open) => !open)} />
+                        <div className="more-wrap" ref={moreWrapRef}>
+                          <button
+                            type="button"
+                            className="icon-button tip"
+                            data-tip={tr ? 'Daha fazla' : 'More'}
+                            aria-label={tr ? 'Daha fazla' : 'More'}
+                            aria-haspopup="menu"
+                            aria-expanded={moreOpen}
+                            onClick={() => setMoreOpen((open) => !open)}
+                          >
+                            <Icon name="more" size={18} />
+                          </button>
                           {moreOpen && (
                             <div className="more-menu" role="menu">
                               <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); props.onOpenView('history'); }}>
@@ -690,7 +747,7 @@ export function ChatView(props: {
               aria-autocomplete="list"
               aria-controls="kriko-suggestions"
               aria-expanded={suggestions.length > 0}
-              onChange={(event) => setInput(event.target.value)}
+              onChange={(event) => { setInput(event.target.value); setSuggestionsDismissed(false); }}
               onKeyDown={(event) => {
                 if (event.key === 'ArrowDown' && suggestions.length) {
                   event.preventDefault();
@@ -704,6 +761,8 @@ export function ChatView(props: {
                 }
                 if (event.key === 'Escape' && suggestions.length) {
                   event.preventDefault();
+                  event.stopPropagation();
+                  setSuggestionsDismissed(true);
                   setSuggestionIndex(-1);
                   return;
                 }
@@ -725,7 +784,7 @@ export function ChatView(props: {
             )}
           </div>
           <div className="composer-tools">
-            <div className="mode-wrap">
+            <div className="mode-wrap" ref={modeWrapRef}>
               <button
                 type="button"
                 className="mode-trigger"
@@ -774,7 +833,7 @@ export function ChatView(props: {
       </div>
       {sourceSheet && (
         <div className="sheet-scrim" role="presentation" onClick={() => setSourceSheet(null)}>
-          <section className="sheet" role="dialog" aria-label={sourceSheet.tr ? 'Kaynaklar' : 'Sources'} onClick={(event) => event.stopPropagation()}>
+          <section className="sheet" role="dialog" aria-modal="true" aria-label={sourceSheet.tr ? 'Kaynaklar' : 'Sources'} onClick={(event) => event.stopPropagation()}>
             <div className="sheet-head">
               <span>{sourceSheet.tr ? 'Kaynaklar' : 'Sources'}</span>
               <button type="button" className="button ghost small" onClick={() => setSourceSheet(null)}>{sourceSheet.tr ? 'Kapat' : 'Close'}</button>

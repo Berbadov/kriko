@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Step } from '@engine/types';
 import { cleanOutboundUrl } from '@engine/outboundUrl';
 
@@ -30,10 +30,36 @@ import { suggestionsFor } from './suggestions';
 
 const money = (item: CompareItem) => [item.price, item.currency].filter(Boolean).join(' ');
 
-function priceValue(item: CompareItem): number | null {
-  const match = String(item.price ?? '').replace(/[^\d.,]/g, '').replace(',', '.').match(/\d+(\.\d+)?/);
-  return match ? Number(match[0]) : null;
+export function parseComparePrice(raw: unknown): number | null {
+  const cleaned = String(raw ?? '').replace(/[^\d.,]/g, '');
+  if (!cleaned) return null;
+  const match = cleaned.match(/\d[\d.,]*/);
+  if (!match) return null;
+  let token = match[0].replace(/^[.,]+|[.,]+$/g, '');
+  if (!token) return null;
+  const lastComma = token.lastIndexOf(',');
+  const lastDot = token.lastIndexOf('.');
+  if (lastComma !== -1 && lastDot !== -1) {
+    if (lastComma > lastDot) token = token.replace(/\./g, '').replace(',', '.');
+    else token = token.replace(/,/g, '');
+  } else if (lastComma !== -1) {
+    const parts = token.split(',');
+    const tail = parts[parts.length - 1];
+    token = parts.length > 2 || tail.length === 3 ? token.replace(/,/g, '') : `${parts.slice(0, -1).join('')}.${tail}`;
+  } else if (lastDot !== -1) {
+    const parts = token.split('.');
+    const tail = parts[parts.length - 1];
+    token = parts.length > 2 || tail.length === 3 ? token.replace(/\./g, '') : token;
+  }
+  const value = Number(token);
+  return Number.isFinite(value) ? value : null;
 }
+
+function priceValue(item: CompareItem): number | null {
+  return parseComparePrice(item.price);
+}
+
+const normTitle = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
 
 function statusOf(value: string): 'ok' | 'bad' | 'unknown' | 'plain' {
   if (!value.trim() || /^(—|-|n\/a|yok|bilinmiyor|unknown|no)$/i.test(value.trim())) return 'unknown';
@@ -59,6 +85,7 @@ export function CompareView(props: {
   const [focusNote, setFocusNote] = useState('');
   const [query, setQuery] = useState('');
   const [pick, setPick] = useState(-1);
+  const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
   const [added, setAdded] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeSteps, setAnalyzeSteps] = useState<Step[]>([]);
@@ -71,12 +98,38 @@ export function CompareView(props: {
     void listThreads().then((list) => setThreads(list.slice(0, 6)));
     void loadPriorities().then(setSavedPriorities);
     void loadCompareVerdict().then(setVerdict);
+    return () => { abortRef.current?.abort(); };
   }, []);
 
   const suggestions = useMemo(
-    () => (query.trim() ? suggestionsFor(query, props.settings.language, []) : []),
-    [query, props.settings.language],
+    () => (query.trim() && !suggestionsDismissed ? suggestionsFor(query, props.settings.language, []) : []),
+    [query, suggestionsDismissed, props.settings.language],
   );
+
+  const handleQueryKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown' && suggestions.length) {
+      event.preventDefault();
+      setPick((current) => (current + 1) % suggestions.length);
+      return;
+    }
+    if (event.key === 'ArrowUp' && suggestions.length) {
+      event.preventDefault();
+      setPick((current) => (current <= 0 ? suggestions.length - 1 : current - 1));
+      return;
+    }
+    if (event.key === 'Escape' && suggestions.length) {
+      event.preventDefault();
+      event.stopPropagation();
+      setSuggestionsDismissed(true);
+      setPick(-1);
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (pick >= 0 && suggestions[pick]) addTyped(suggestions[pick].text);
+      else addTyped(query);
+    }
+  };
 
   const invalidateVerdict = () => {
     setVerdict(null);
@@ -90,6 +143,7 @@ export function CompareView(props: {
     invalidateVerdict();
     setQuery('');
     setPick(-1);
+    setSuggestionsDismissed(false);
     const full = next.length >= 3;
     setAdded(full ? (tr ? 'Üç ürün dolu; birini çıkar.' : 'Three products is the limit; remove one.') : '');
   };
@@ -175,11 +229,18 @@ export function CompareView(props: {
   const leadingTitle = useMemo(() => {
     if (verdict?.winnerTitle) return verdict.winnerTitle;
     let best: { title: string; value: number } | null = null;
+    let tied = false;
     for (const item of props.items) {
       const value = priceValue(item);
-      if (value !== null && (!best || value < best.value)) best = { title: item.title, value };
+      if (value === null) continue;
+      if (!best || value < best.value) {
+        best = { title: item.title, value };
+        tied = false;
+      } else if (value === best.value) {
+        tied = true;
+      }
     }
-    return best?.title ?? props.items[0]?.title ?? '';
+    return best && !tied ? best.title : '';
   }, [props.items, verdict]);
 
   const askFollowUp = () => {
@@ -204,12 +265,26 @@ export function CompareView(props: {
           </p>
         </div>
 
-        <div className="compare-slots" aria-hidden="true">
-          {[0, 1, 2].map((slot) => (
-            <div className={`compare-slot${props.items[slot] ? ' full' : ''}`} key={slot}>
-              <span>{props.items[slot]?.title ?? (tr ? `Ürün ${slot + 1}` : `Product ${slot + 1}`)}</span>
-            </div>
-          ))}
+        <div className="compare-slots">
+          {[0, 1, 2].map((slot) => {
+            const item = props.items[slot];
+            return (
+              <div className={`compare-slot${item ? ' full' : ''}`} key={item?.id ?? slot}>
+                <span>{item?.title ?? (tr ? `Ürün ${slot + 1}` : `Product ${slot + 1}`)}</span>
+                {item && (
+                  <IconButton
+                    icon="close"
+                    label={tr ? `${item.title} ürününü çıkar` : `Remove ${item.title}`}
+                    onClick={() => {
+                      invalidateVerdict();
+                      void removeCompareItem(props.items, item.id).then(props.setItems);
+                    }}
+                    className="compare-slot-remove"
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <section className="card stack">
@@ -236,14 +311,8 @@ export function CompareView(props: {
             value={query}
             placeholder={tr ? 'Ürün ya da model…' : 'Product or model…'}
             aria-label={tr ? 'Karşılaştırmaya ürün ekle' : 'Add a product to compare'}
-            onChange={(event) => { setQuery(event.target.value); setPick(-1); }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                if (pick >= 0 && suggestions[pick]) addTyped(suggestions[pick].text);
-                else addTyped(query);
-              }
-            }}
+            onChange={(event) => { setQuery(event.target.value); setPick(-1); setSuggestionsDismissed(false); }}
+            onKeyDown={handleQueryKeyDown}
           />
           {suggestions.length > 0 && (
             <Suggestions
@@ -275,6 +344,8 @@ export function CompareView(props: {
       </main>
     );
   }
+
+  const leadingNorm = leadingTitle ? normTitle(leadingTitle) : '';
 
   return (
     <main className="screen compare-screen">
@@ -309,19 +380,22 @@ export function CompareView(props: {
 
       <div className="compare-grid-panel" style={{ '--cols': props.items.length } as CSSProperties}>
         {props.items.map((item, index) => {
-          const best = item.title === leadingTitle;
+          const best = Boolean(leadingNorm && normTitle(item.title) === leadingNorm);
+          const rawItemUrl = item.url ? cleanOutboundUrl(item.url) : '';
+          const safeItemUrl = /^https?:\/\//i.test(rawItemUrl) ? rawItemUrl : '';
           return (
             <article className={`compare-col${best ? ' is-win' : ''}`} key={item.id} style={{ '--i': index } as CSSProperties}>
               <header className="compare-col-head">
                 <span className="page-card-fav" aria-hidden="true">{(item.host || item.title || '?')[0].toUpperCase()}</span>
                 <div className="grow">
-                  <h2>{item.url ? <ShopLink url={item.url}>{item.title}</ShopLink> : item.title}</h2>
-                  <span className="sub">{[money(item), item.host].filter(Boolean).join(' · ') || (tr ? 'Fiyat aranıyor' : 'No price')}</span>
+                  <h2>{safeItemUrl ? <ShopLink url={item.url}>{item.title}</ShopLink> : item.title}</h2>
+                  <span className="sub">{[money(item), item.host].filter(Boolean).join(' · ') || (tr ? 'Fiyat yok' : 'No price')}</span>
                 </div>
                 <div className="compare-col-tools">
                   <IconButton
                     icon="left"
                     label={tr ? 'Sola taşı' : 'Move left'}
+                    disabled={index === 0}
                     onClick={() => void moveCompareItem(props.items, item.id, -1).then(props.setItems)}
                     className="tiny"
                   />
@@ -341,6 +415,8 @@ export function CompareView(props: {
               {rows.map((label) => {
                 const row = (item.criteria ?? []).find((candidate) => candidate.label.toLowerCase() === label.toLowerCase());
                 const status = statusOf(row?.value ?? '');
+                const rawSrc = row?.sourceUrl ? cleanOutboundUrl(row.sourceUrl) : safeItemUrl;
+                const safeSrc = /^https?:\/\//i.test(rawSrc) ? rawSrc : '';
                 return (
                   <div className={`compare-cell${row?.winner ? ' is-best' : ''}`} key={label}>
                     <span className="compare-label">{label}</span>
@@ -353,11 +429,13 @@ export function CompareView(props: {
                         <div className={`vc-bar-fill${row.winner ? ' is-win' : ''}`} style={{ width: `${Math.max(8, row.score)}%` }} />
                       </div>
                     )}
-                    {row?.sourceHost && (
-                      <a className="compare-src" href={row.sourceUrl ? cleanOutboundUrl(row.sourceUrl) : (item.url ? cleanOutboundUrl(item.url) : undefined)} target="_blank" rel="noopener noreferrer">
+                    {row?.sourceHost && (safeSrc ? (
+                      <a className="compare-src" href={safeSrc} target="_blank" rel="noopener noreferrer">
                         {row.sourceHost}
                       </a>
-                    )}
+                    ) : (
+                      <span className="compare-src">{row.sourceHost}</span>
+                    ))}
                   </div>
                 );
               })}
@@ -394,13 +472,8 @@ export function CompareView(props: {
           placeholder={tr ? 'Üçüncü ürünü ekle…' : 'Add a third product…'}
           aria-label={tr ? 'Karşılaştırmaya ürün ekle' : 'Add a product to compare'}
           disabled={props.items.length >= 3}
-          onChange={(event) => { setQuery(event.target.value); setPick(-1); }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter') return;
-            event.preventDefault();
-            if (pick >= 0 && suggestions[pick]) addTyped(suggestions[pick].text);
-            else addTyped(query);
-          }}
+          onChange={(event) => { setQuery(event.target.value); setPick(-1); setSuggestionsDismissed(false); }}
+          onKeyDown={handleQueryKeyDown}
         />
         <button type="button" className="button small" onClick={() => addTyped(query)} disabled={!query.trim() || props.items.length >= 3}>
           <Icon name="plus" size={14} />

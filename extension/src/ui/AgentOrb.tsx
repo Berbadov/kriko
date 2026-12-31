@@ -32,17 +32,20 @@ export function AgentOrb({
     canvas.width = Math.round(size * dpr);
     canvas.height = Math.round(size * dpr);
 
+    const host = canvas.closest('.app') ?? document.documentElement;
     const resolveInk = () => {
-      const host = canvas.closest('.app') ?? document.documentElement;
       const styles = getComputedStyle(host);
       const isError = state === 'error';
       const base = (isError ? styles.getPropertyValue('--attention-ink') : styles.getPropertyValue('--brand')).trim() || '#1F3A63';
       const accent = (isError ? styles.getPropertyValue('--attention') : styles.getPropertyValue('--link')).trim() || '#2B5B84';
       return { base, accent };
     };
+    let ink = resolveInk();
+    const themeObserver = new MutationObserver(() => { ink = resolveInk(); });
+    themeObserver.observe(host, { attributes: true, attributeFilter: ['data-theme', 'data-transparency'] });
 
     const draw = (t: number) => {
-      const { base, accent } = resolveInk();
+      const { base, accent } = ink;
       const bins = orbBins(state, t, size, state === 'listening' ? 0.5 : 0);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
       context.clearRect(0, 0, size, size);
@@ -63,7 +66,7 @@ export function AgentOrb({
 
     if (!running || reduced) {
       draw(ORB_STILL_T);
-      return undefined;
+      return () => themeObserver.disconnect();
     }
 
     let raf = 0;
@@ -75,7 +78,10 @@ export function AgentOrb({
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      themeObserver.disconnect();
+    };
   }, [size, state, running, reduced]);
 
   if (!running && state !== 'error') {

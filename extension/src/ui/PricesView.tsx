@@ -85,7 +85,7 @@ export function PricesView(props: {
       setWatches(next);
       void runCheck([next[0].id]);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'The watch could not be added.');
+      setError(failure instanceof Error ? failure.message : (tr ? 'Takip eklenemedi.' : 'The watch could not be added.'));
     }
   };
 
@@ -137,7 +137,13 @@ export function PricesView(props: {
             {CURRENCIES.map((code) => <option key={code} value={code}>{code}</option>)}
           </select>
           <select className="select grow" value={interval} onChange={(event) => setInterval(Number(event.target.value))} aria-label={tr ? 'Aralık' : 'Interval'}>
-            {INTERVALS.map((hours) => <option key={hours} value={hours}>{tr ? `${hours} saatte bir` : hours < 24 ? `every ${hours}h` : hours === 168 ? 'every week' : `every ${hours / 24}d`}</option>)}
+            {INTERVALS.map((hours) => (
+              <option key={hours} value={hours}>
+                {tr
+                  ? (hours < 24 ? `${hours} saatte bir` : hours === 168 ? 'haftada bir' : hours === 72 ? '3 günde bir' : `${hours / 24} günde bir`)
+                  : (hours < 24 ? `every ${hours}h` : hours === 168 ? 'every week' : `every ${hours / 24}d`)}
+              </option>
+            ))}
           </select>
         </div>
         <button type="button" className="button block" onClick={() => void add()} disabled={!name.trim()}>{tr ? 'Takip et' : 'Track'}</button>

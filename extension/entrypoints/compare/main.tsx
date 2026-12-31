@@ -38,11 +38,20 @@ export function CompareApp() {
   const tr = language === 'tr';
   const sourceCount = payload.sourceCount ?? payload.products.reduce((count, product) => count + (product.criteria?.length ?? 0), 0);
 
+  const winnerIndex = (() => {
+    const counts = payload.products.map(
+      (product) => (product.criteria ?? []).filter((row) => (row as { winner?: boolean }).winner).length,
+    );
+    const max = Math.max(0, ...counts);
+    if (max === 0) return -1;
+    return counts.filter((count) => count === max).length === 1 ? counts.indexOf(max) : -1;
+  })();
+
   const copySummary = async () => {
     const lines = payload.products.map((product) => {
       const head = `## ${product.title}${product.price ? ` (${[product.price, product.currency].filter(Boolean).join(' ')})` : ''}`;
-      const rows = (product.criteria ?? []).map((row) => `- ${row.label}: ${row.value}${row.sourceUrl ? ` (${row.sourceUrl})` : ''}`);
-      return [head, product.url, ...rows].filter(Boolean).join('\n');
+      const rows = (product.criteria ?? []).map((row) => `- ${row.label}: ${row.value}${row.sourceUrl ? ` (${cleanOutboundUrl(row.sourceUrl)})` : ''}`);
+      return [head, product.url ? cleanOutboundUrl(product.url) : '', ...rows].filter(Boolean).join('\n');
     });
     try {
       await navigator.clipboard.writeText(lines.join('\n\n'));
@@ -59,38 +68,53 @@ export function CompareApp() {
         <div className="compare-brand">
           <BrandMark size={24} />
           <span className="compare-name">{tr ? 'Karşılaştır' : 'Compare'}</span>
-          <span className="compare-meta">{tr ? `${payload.products.length} ürün · ${sourceCount} kaynak` : `${payload.products.length} products · ${sourceCount} sources`}</span>
+          <span className="compare-meta">
+            {tr
+              ? `${payload.products.length} ürün · ${sourceCount} kaynak`
+              : `${payload.products.length} ${payload.products.length === 1 ? 'product' : 'products'} · ${sourceCount} ${sourceCount === 1 ? 'source' : 'sources'}`}
+          </span>
         </div>
         <button type="button" className="compare-close" aria-label={tr ? 'Kapat' : 'Close'} onClick={() => window.close()}>×</button>
       </header>
-      <div className="compare-grid">
+      <div className="compare-grid" style={{ '--cols': Math.max(1, payload.products.length) } as CSSProperties}>
         {payload.products.map((product, index) => {
+          const isWin = winnerIndex === index;
           const rows: Array<{ label: string; value: string; sourceHost?: string; sourceUrl?: string }> = product.criteria?.length
             ? product.criteria
             : FALLBACK.map((label) => ({ label: tr ? label.tr : label.en, value: '—' }));
+          const rawProductUrl = product.url ? cleanOutboundUrl(product.url) : '';
+          const safeProductUrl = /^https?:\/\//i.test(rawProductUrl) ? rawProductUrl : '';
           return (
-            <article className={`compare-column${index === 0 ? ' is-win' : ''}`} key={`${product.url || product.title}-${index}`} style={{ '--i': index } as CSSProperties}>
+            <article className={`compare-column${isWin ? ' is-win' : ''}`} key={`${product.url || product.title}-${index}`} style={{ '--i': index } as CSSProperties}>
               <div className="compare-product">
                 <span className="compare-thumb" aria-hidden="true">{(product.title[0] || 'K').toUpperCase()}</span>
                 <div className="compare-product-copy">
                   <h2>{product.title}</h2>
                   <div className="compare-price">{[product.price, product.currency].filter(Boolean).join(' ') || '—'}</div>
                 </div>
-                {index === 0 && <span className="compare-win">{tr ? 'Öne çıkan' : 'Leading'}</span>}
+                {isWin && <span className="compare-win">{tr ? 'Öne çıkan' : 'Leading'}</span>}
               </div>
-              {rows.map((row) => (
-                <div className="compare-row" key={row.label}>
-                  <span className="compare-label">{row.label}</span>
-                  <span className="compare-value">{row.value}</span>
-                  {row.sourceHost && (
-                    <a className="compare-src" href={row.sourceUrl ? cleanOutboundUrl(row.sourceUrl) : product.url} target="_blank" rel="noopener noreferrer">
-                      <span aria-hidden="true">◉</span>{row.sourceHost}
-                    </a>
-                  )}
-                </div>
-              ))}
-              {product.url && (
-                <a className="compare-open" href={cleanOutboundUrl(product.url)} target="_blank" rel="noopener noreferrer">{tr ? 'Kaynağı aç' : 'Open source'}</a>
+              {rows.map((row) => {
+                const rawSourceUrl = row.sourceUrl ? cleanOutboundUrl(row.sourceUrl) : safeProductUrl;
+                const safeSourceUrl = /^https?:\/\//i.test(rawSourceUrl) ? rawSourceUrl : '';
+                return (
+                  <div className="compare-row" key={row.label}>
+                    <span className="compare-label">{row.label}</span>
+                    <span className="compare-value">{row.value}</span>
+                    {row.sourceHost && (safeSourceUrl ? (
+                      <a className="compare-src" href={safeSourceUrl} target="_blank" rel="noopener noreferrer">
+                        <span aria-hidden="true">◉</span>{row.sourceHost}
+                      </a>
+                    ) : (
+                      <span className="compare-src">
+                        <span aria-hidden="true">◉</span>{row.sourceHost}
+                      </span>
+                    ))}
+                  </div>
+                );
+              })}
+              {safeProductUrl && (
+                <a className="compare-open" href={safeProductUrl} target="_blank" rel="noopener noreferrer">{tr ? 'Kaynağı aç' : 'Open source'}</a>
               )}
             </article>
           );

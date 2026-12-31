@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { CURRENCIES, type Currency } from '@engine/currency';
 
@@ -37,14 +37,18 @@ export function SettingsView(props: {
   onQuota: () => void;
 }) {
   const tr = props.settings.language === 'tr';
+  const idPrefix = useId();
   const [draft, setDraft] = useState<Settings>(props.settings);
   const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
   const [localModels, setLocalModels] = useState<string[]>([]);
   const [probingLocal, setProbingLocal] = useState(false);
+
+  useEffect(() => setDraft(props.settings), [props.settings]);
+
   const set = (patch: Partial<Settings>) => setDraft((current) => ({ ...current, ...patch }));
 
-  const persist = async (patch: Partial<Settings>, requestOrigins = false) => {
+  const persist = async (patch: Partial<Settings>, requestOrigins = false): Promise<Settings> => {
     setError('');
     if (requestOrigins) {
       const candidate = { ...draft, ...patch };
@@ -54,11 +58,12 @@ export function SettingsView(props: {
     setDraft(next);
     if (patch.route === 'kriko' && !props.session) {
       void createSession(next).then(props.onSession).catch((failure: unknown) => {
-        setError(failure instanceof Error ? failure.message : 'The Kriko service could not be reached.');
+        setError(failure instanceof Error ? failure.message : (next.language === 'tr' ? 'Kriko servisine ulaşılamadı.' : 'The Kriko service could not be reached.'));
       });
     }
-    setSaved(tr ? 'Kaydedildi' : 'Saved');
+    setSaved(next.language === 'tr' ? 'Kaydedildi' : 'Saved');
     window.setTimeout(() => setSaved(''), 1600);
+    return next;
   };
   const toggleAnySite = async () => {
     if (draft.nudge.anySite) {
@@ -79,9 +84,9 @@ export function SettingsView(props: {
   };
 
   const toggleTelemetry = async (usage: boolean) => {
-    const next = { usage, content: usage ? draft.telemetry.content : false };
-    await persist({ telemetry: next });
-    if (usage && props.session) await consent({ ...draft, telemetry: next }, props.session, usage, next.content);
+    const telemetry = { usage, content: usage ? draft.telemetry.content : false };
+    const next = await persist({ telemetry });
+    if (props.session) await consent(next, props.session, usage, telemetry.content);
   };
 
   const signIn = async () => {
@@ -90,7 +95,7 @@ export function SettingsView(props: {
       const session = await signInWithGoogle(draft, GOOGLE_CLIENT_ID);
       props.onSession(session);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Google sign-in failed.');
+      setError(failure instanceof Error ? failure.message : (tr ? 'Google ile giriş başarısız.' : 'Google sign-in failed.'));
     }
   };
 
@@ -116,6 +121,7 @@ export function SettingsView(props: {
 
   const localOwn = isLocalProvider(draft.own.provider);
   const usingMagnet = draft.search.provider === 'magnet' || draft.search.backup === 'magnet';
+  const manifestVersion = browser.runtime.getManifest?.().version;
 
   return (
     <main className="screen">
@@ -148,8 +154,8 @@ export function SettingsView(props: {
           </div>
         </div>
         <div className="field">
-          <span>{tr ? 'Para birimi' : 'Currency'}</span>
-          <select className="select" value={draft.currency} onChange={(event) => void persist({ currency: event.target.value as Currency })}>
+          <label htmlFor={`${idPrefix}-currency`} className="label">{tr ? 'Para birimi' : 'Currency'}</label>
+          <select id={`${idPrefix}-currency`} className="select" value={draft.currency} onChange={(event) => void persist({ currency: event.target.value as Currency })}>
             {CURRENCIES.map((code) => <option key={code} value={code}>{code}</option>)}
           </select>
         </div>
@@ -164,20 +170,12 @@ export function SettingsView(props: {
             ))}
           </div>
         </div>
-        <div className="switch-row">
-          <div className="switch-copy">
-            <b>{tr ? 'Yan panelde aç' : 'Open in the side panel'}</b>
-            <span>{tr ? 'Kapalıyken Kriko sayfanın üstünde yüzen panelde açılır.' : 'When off, Kriko opens in the floating panel over the page.'}</span>
-          </div>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={draft.surface === 'sidepanel'}
-              onChange={(event) => void persist({ surface: event.target.checked ? 'sidepanel' : 'hover' })}
-            />
-            <span aria-hidden="true" />
-          </label>
-        </div>
+        <Toggle
+          label={tr ? 'Yan panelde aç' : 'Open in the side panel'}
+          hint={tr ? 'Kapalıyken Kriko sayfanın üstünde yüzen panelde açılır.' : 'When off, Kriko opens in the floating panel over the page.'}
+          checked={draft.surface === 'sidepanel'}
+          onChange={(checked) => void persist({ surface: checked ? 'sidepanel' : 'hover' })}
+        />
       </section>
 
       <section className="card stack">
@@ -212,8 +210,9 @@ export function SettingsView(props: {
         {draft.route === 'own' && (
           <div className="stack">
             <div className="field">
-              <span>{tr ? 'Sağlayıcı' : 'Provider'}</span>
+              <label htmlFor={`${idPrefix}-provider`} className="label">{tr ? 'Sağlayıcı' : 'Provider'}</label>
               <select
+                id={`${idPrefix}-provider`}
                 className="select"
                 value={draft.own.provider}
                 onChange={(event) => {
@@ -227,13 +226,14 @@ export function SettingsView(props: {
             </div>
             {!localOwn ? (
               <div className="field">
-                <span>API key</span>
+                <label htmlFor={`${idPrefix}-api-key`} className="label">{tr ? 'API anahtarı' : 'API key'}</label>
                 <input
+                  id={`${idPrefix}-api-key`}
                   className="input"
                   type="password"
                   autoComplete="off"
                   value={draft.own.apiKey}
-                  placeholder={tr ? 'Anahtar kayıtlı' : 'Key saved'}
+                  placeholder={draft.own.apiKey ? (tr ? 'Anahtar kayıtlı' : 'Key saved') : (tr ? 'API anahtarını yapıştır' : 'Paste API key')}
                   onChange={(event) => set({ own: { ...draft.own, apiKey: event.target.value } })}
                   onBlur={() => void persist({ own: draft.own })}
                 />
@@ -265,9 +265,10 @@ export function SettingsView(props: {
               </div>
             )}
             <div className="field">
-              <span>{tr ? 'Model' : 'Model'}</span>
+              <label htmlFor={`${idPrefix}-model`} className="label">{tr ? 'Model' : 'Model'}</label>
               {OWN_PROVIDER_MODELS[draft.own.provider] && !localOwn ? (
                 <select
+                  id={`${idPrefix}-model`}
                   className="select"
                   value={draft.own.model}
                   onChange={(event) => void persist({ own: { ...draft.own, model: event.target.value } })}
@@ -277,12 +278,13 @@ export function SettingsView(props: {
                   ))}
                 </select>
               ) : (
-                <input className="input" value={draft.own.model} onChange={(event) => set({ own: { ...draft.own, model: event.target.value } })} onBlur={() => void persist({ own: draft.own })} />
+                <input id={`${idPrefix}-model`} className="input" value={draft.own.model} onChange={(event) => set({ own: { ...draft.own, model: event.target.value } })} onBlur={() => void persist({ own: draft.own })} />
               )}
             </div>
             <div className="field">
-              <span>Base URL</span>
+              <label htmlFor={`${idPrefix}-base-url`} className="label">{tr ? 'Sunucu adresi' : 'Base URL'}</label>
               <input
+                id={`${idPrefix}-base-url`}
                 className="input"
                 value={draft.own.baseUrl}
                 placeholder={LOCAL_DEFAULT_BASE[draft.own.provider] ?? 'https://…'}
@@ -302,10 +304,11 @@ export function SettingsView(props: {
             )}
           </div>
         )}
-        {draft.route === 'agent' && <AgentsSettings settings={draft} onSave={async (patch) => { await persist(patch); return draft; }} />}
+        {draft.route === 'agent' && <AgentsSettings settings={draft} onSave={persist} />}
         <div className="field">
-          <span>{tr ? 'Arama' : 'Search'}</span>
+          <label htmlFor={`${idPrefix}-search`} className="label">{tr ? 'Arama' : 'Search'}</label>
           <select
+            id={`${idPrefix}-search`}
             className="select"
             value={draft.search.provider}
             onChange={(event) => {
@@ -320,6 +323,7 @@ export function SettingsView(props: {
               className="input"
               type="password"
               autoComplete="off"
+              aria-label={tr ? 'Arama API anahtarı' : 'Search API key'}
               value={draft.search.apiKey}
               placeholder={tr ? 'Arama API anahtarı' : 'Search API key'}
               onChange={(event) => set({ search: { ...draft.search, apiKey: event.target.value } })}
@@ -328,8 +332,9 @@ export function SettingsView(props: {
           )}
         </div>
         <div className="field">
-          <span>{tr ? 'Yedek arama' : 'Backup search'}</span>
+          <label htmlFor={`${idPrefix}-backup`} className="label">{tr ? 'Yedek arama' : 'Backup search'}</label>
           <select
+            id={`${idPrefix}-backup`}
             className="select"
             value={draft.search.backup}
             onChange={(event) => {
@@ -344,6 +349,7 @@ export function SettingsView(props: {
               className="input"
               type="password"
               autoComplete="off"
+              aria-label={tr ? 'Yedek arama API anahtarı' : 'Backup search API key'}
               value={draft.search.backupApiKey}
               placeholder={tr ? 'Yedek arama API anahtarı' : 'Backup search API key'}
               onChange={(event) => set({ search: { ...draft.search, backupApiKey: event.target.value } })}
@@ -417,8 +423,8 @@ export function SettingsView(props: {
           checked={draft.telemetry.content}
           disabled={!draft.telemetry.usage}
           onChange={(value) => {
-            const next = { ...draft.telemetry, content: value };
-            void persist({ telemetry: next }).then(() => props.session && consent({ ...draft, telemetry: next }, props.session, next.usage, next.content));
+            const telemetry = { ...draft.telemetry, content: value };
+            void persist({ telemetry }).then((next) => props.session && consent(next, props.session, telemetry.usage, telemetry.content));
           }}
         />
       </section>
@@ -455,7 +461,7 @@ export function SettingsView(props: {
 
       <section className="card stack">
         <span className="label">{tr ? 'Hakkında' : 'About'}</span>
-        <span className="faint">Kriko extension {browser.runtime.getManifest?.().version ?? '0.6.0'} · {tr ? 'abonelik yok' : 'no subscriptions'}</span>
+        <span className="faint">Kriko extension{manifestVersion ? ` ${manifestVersion}` : ''} · {tr ? 'abonelik yok' : 'no subscriptions'}</span>
         <span className="faint">{tr ? 'Tüm veriler bu tarayıcıda. Paylaşım yalnızca açık izinle.' : 'All data stays in this browser. Sharing only with explicit opt-in.'}</span>
       </section>
     </main>
@@ -463,16 +469,17 @@ export function SettingsView(props: {
 }
 
 function Toggle(props: { label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
+  const inputId = useId();
   return (
     <div className="switch-row">
-      <div className="switch-copy">
+      <label className="switch-copy" htmlFor={inputId}>
         <b>{props.label}</b>
         {props.hint && <span>{props.hint}</span>}
-      </div>
-      <label className="switch">
-        <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(event) => props.onChange(event.target.checked)} />
-        <span aria-hidden="true" />
       </label>
+      <span className="switch">
+        <input id={inputId} type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(event) => props.onChange(event.target.checked)} />
+        <span aria-hidden="true" />
+      </span>
     </div>
   );
 }

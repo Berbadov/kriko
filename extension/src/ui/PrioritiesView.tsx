@@ -8,6 +8,12 @@ import {
   type PriorityLevel,
 } from '../priorities/model';
 
+const LEVEL_LABEL: Record<PriorityLevel, { en: string; tr: string }> = {
+  0: { en: 'Off', tr: 'Kapalı' },
+  1: { en: 'Normal', tr: 'Normal' },
+  2: { en: 'High', tr: 'Yüksek' },
+};
+
 export function PrioritiesView(props: { language: 'en' | 'tr' }) {
   const tr = props.language === 'tr';
   const [priorities, setPriorities] = useState(DEFAULT_PRIORITIES);
@@ -50,16 +56,21 @@ export function PrioritiesView(props: { language: 'en' | 'tr' }) {
               <span>{tr ? priority.hintTr : priority.hintEn}</span>
             </div>
             <div className="segmented" role="group" aria-label={`${tr ? priority.tr : priority.en}: ${tr ? 'önem' : 'importance'}`}>
-              {([0, 1, 2] as const).map((level) => (
-                <button
-                  key={level}
-                  type="button"
-                  aria-pressed={priority.level === level}
-                  onClick={() => setLevel(priority.key, level)}
-                >
-                  {level}
-                </button>
-              ))}
+              {([0, 1, 2] as const).map((level) => {
+                const levelName = tr ? LEVEL_LABEL[level].tr : LEVEL_LABEL[level].en;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={priority.level === level}
+                    aria-label={`${tr ? priority.tr : priority.en}: ${levelName}`}
+                    title={levelName}
+                    onClick={() => setLevel(priority.key, level)}
+                  >
+                    {level}
+                  </button>
+                );
+              })}
             </div>
           </div>
         ))}

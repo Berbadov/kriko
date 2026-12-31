@@ -31,7 +31,7 @@ function pill(product: PageProduct, language: 'en' | 'tr'): HTMLElement {
   style.textContent = `
     :host { all: initial; }
     .wrap {
-      position: fixed; right: 18px; bottom: 18px; z-index: 2147483647;
+      position: fixed; right: 18px; bottom: 18px; z-index: 2147483646;
       font-family: Figtree, ui-sans-serif, system-ui, sans-serif;
       display: flex; align-items: center; gap: 8px;
       padding: 5px 8px 5px 5px; border-radius: 999px;
@@ -47,7 +47,7 @@ function pill(product: PageProduct, language: 'en' | 'tr'): HTMLElement {
     .tile svg { display: block; width: 26px; height: 26px; }
     .label { font: 700 13px/1 Figtree, sans-serif; white-space: nowrap; }
     button { font: inherit; cursor: pointer; border-radius: 999px; }
-    .go { background: transparent; color: #F4F4F5; border: 0; padding: 4px 2px; font-weight: 700; }
+    .go { background: transparent; color: #F4F4F5; border: 0; padding: 4px 2px; font-size: 13px; font-weight: 700; white-space: nowrap; }
     .go:focus-visible, .close:focus-visible { outline: 2px solid #FFC27A; outline-offset: 2px; }
     .close { background: transparent; border: 0; color: #B6B8BD; font-size: 15px; line-height: 1; padding: 3px 5px; }
     .close:hover { color: #F4F4F5; }
@@ -70,6 +70,7 @@ function pill(product: PageProduct, language: 'en' | 'tr'): HTMLElement {
   go.type = 'button';
   go.textContent = tr ? 'Kriko ile kontrol et' : 'Check with Kriko';
   go.addEventListener('click', () => {
+    host.remove();
     void browser.runtime.sendMessage({ type: 'nudge:open' } satisfies RuntimeMessage);
   });
   const close = document.createElement('button');
@@ -92,20 +93,24 @@ async function detect(isValid: () => boolean): Promise<void> {
   if (!host) return;
   document.getElementById(HOST_ID)?.remove();
   const settings = await loadSettings();
+  if (!isValid()) return;
   if (!settings.nudge.global || (!isRetailerHost(host) && !settings.nudge.anySite) || settings.nudge.sitesOff.includes(host)) {
     await browser.runtime.sendMessage({ type: 'nudge:detected', product: null, url: location.href } satisfies RuntimeMessage);
     return;
   }
   const product = readProduct(extractPageSnapshot());
   await browser.runtime.sendMessage({ type: 'nudge:detected', product, url: location.href } satisfies RuntimeMessage);
-  if (product && !document.getElementById(HOST_ID)) document.documentElement.append(pill(product, settings.language));
+  if (product && isValid() && !document.getElementById(HOST_ID)) document.documentElement.append(pill(product, settings.language));
 }
 
 const K_CSS = `
   button[data-saved] svg { box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 3.5px #2350DC; }
 `;
 
+let mountGen = 0;
+
 function clearK(): void {
+  mountGen += 1;
   for (const watcher of watchers) watcher.stop();
   watchers = [];
 }
@@ -113,11 +118,14 @@ function clearK(): void {
 async function mountK(isValid: () => boolean): Promise<void> {
   if (!isValid()) return;
   clearK();
+  const gen = mountGen;
   const host = hostOf(location.href);
   if (!host) return;
   const settings = await loadSettings();
+  if (gen !== mountGen || !isValid()) return;
   if (kGate(settings.nudge, host, isRetailerHost(host)) !== 'on') return;
   const remembered = await rememberedKeys();
+  if (gen !== mountGen || !isValid()) return;
   const remember = (product: KPlanItem) => rememberProduct({
     key: product.key,
     title: product.title,
@@ -135,23 +143,12 @@ async function mountK(isValid: () => boolean): Promise<void> {
     language: settings.language,
     remembered,
     remember,
-    isAllowed: () => isValid() && kGate(settings.nudge, host, isRetailerHost(host)) === 'on',
+    isAllowed: () => isValid() && gen === mountGen && kGate(settings.nudge, host, isRetailerHost(host)) === 'on',
     onPress: open,
     css: K_CSS,
   });
   watchers = [watcher];
 }
-
-browser.runtime.onMessage.addListener((raw) => {
-  const message = raw as RuntimeMessage;
-  if (message?.type === 'k:remembered') reload?.();
-  if (message?.type === 'k:open' && message.product.key) {
-    for (const host of Array.from(document.querySelectorAll<HTMLElement>('[data-kriko-k]')).filter((node) => node.dataset.krikoK === message.product.key)) {
-      markKButton(host, true);
-    }
-  }
-  return undefined;
-});
 
 export default defineContentScript({
   matches: hostPatterns(RETAILER_HOSTS),
@@ -159,6 +156,23 @@ export default defineContentScript({
   main(ctx) {
     if (document.documentElement.dataset.krikoNudge) return;
     document.documentElement.dataset.krikoNudge = '1';
+    const onMessage = (raw: unknown) => {
+      const message = raw as RuntimeMessage;
+      if (message?.type === 'k:remembered') reload?.();
+      if (message?.type === 'k:open' && message.product.key) {
+        for (const host of Array.from(document.querySelectorAll<HTMLElement>('[data-kriko-k]')).filter((node) => node.dataset.krikoK === message.product.key)) {
+          markKButton(host, true);
+        }
+      }
+      return undefined;
+    };
+    browser.runtime.onMessage.addListener(onMessage);
+    ctx.onInvalidated(() => {
+      browser.runtime.onMessage.removeListener(onMessage);
+      clearK();
+      reload = null;
+      delete document.documentElement.dataset.krikoNudge;
+    });
     reload = () => void mountK(() => ctx.isValid).catch(() => undefined);
     const run = () => void detect(() => ctx.isValid).catch(() => undefined);
     const runK = () => reload?.();

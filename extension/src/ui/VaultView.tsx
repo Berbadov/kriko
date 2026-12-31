@@ -1,23 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CURRENCIES } from '@engine/currency';
 
 import { deleteVaultItem, listVault, loadPhoto, savePhoto, saveVaultItem, vaultId, type VaultItem } from '../storage/vault';
 import { Bag } from './Bag';
 
-function VaultPhoto(props: { photoId?: string }) {
+function VaultPhoto(props: { photoId?: string; updatedAt: number }) {
   const [url, setUrl] = useState('');
   useEffect(() => {
-    if (!props.photoId) return;
+    if (!props.photoId) {
+      setUrl('');
+      return;
+    }
+    let alive = true;
     let objectUrl = '';
     void loadPhoto(props.photoId).then((blob) => {
       if (!blob) return;
-      objectUrl = URL.createObjectURL(blob);
-      setUrl(objectUrl);
-    });
+      const nextUrl = URL.createObjectURL(blob);
+      if (!alive) {
+        URL.revokeObjectURL(nextUrl);
+        return;
+      }
+      objectUrl = nextUrl;
+      setUrl(nextUrl);
+    }).catch(() => undefined);
     return () => {
+      alive = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [props.photoId]);
+  }, [props.photoId, props.updatedAt]);
   if (!url) return null;
   return <img src={url} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 10, flex: 'none' }} />;
 }
@@ -33,6 +43,7 @@ export function VaultView(props: { language: 'en' | 'tr'; defaultCurrency?: stri
   const [currency, setCurrency] = useState(fallbackCurrency);
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState('');
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   const load = () => void listVault().then(setItems);
   useEffect(load, []);
@@ -44,6 +55,7 @@ export function VaultView(props: { language: 'en' | 'tr'; defaultCurrency?: stri
     setPrice('');
     setCurrency(fallbackCurrency);
     setFile(null);
+    if (fileRef.current) fileRef.current.value = '';
   };
 
   const startEdit = (item: VaultItem) => {
@@ -53,6 +65,7 @@ export function VaultView(props: { language: 'en' | 'tr'; defaultCurrency?: stri
     setPrice(item.price);
     setCurrency(item.currency || fallbackCurrency);
     setFile(null);
+    if (fileRef.current) fileRef.current.value = '';
   };
 
   const save = async () => {
@@ -61,30 +74,34 @@ export function VaultView(props: { language: 'en' | 'tr'; defaultCurrency?: stri
       setError(tr ? 'Bir ad gerekli.' : 'A name is required.');
       return;
     }
-    const id = editing?.id ?? vaultId();
-    let photoId = editing?.photoId;
-    if (file) {
-      photoId = `photo-${id}`;
-      await savePhoto(photoId, file);
+    try {
+      const id = editing?.id ?? vaultId();
+      let photoId = editing?.photoId;
+      if (file) {
+        photoId = `photo-${id}`;
+        await savePhoto(photoId, file);
+      }
+      await saveVaultItem({
+        id,
+        name: name.trim(),
+        note: note.trim(),
+        price: price.trim(),
+        currency,
+        ...(photoId ? { photoId } : {}),
+        updatedAt: Date.now(),
+      });
+      reset();
+      load();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : (tr ? 'Kaydedilemedi.' : 'Could not save.'));
     }
-    await saveVaultItem({
-      id,
-      name: name.trim(),
-      note: note.trim(),
-      price: price.trim(),
-      currency,
-      ...(photoId ? { photoId } : {}),
-      updatedAt: Date.now(),
-    });
-    reset();
-    load();
   };
 
   return (
     <main className="screen">
       <div className="spread">
         <h1 className="screen-title">{tr ? 'Eşyaların' : 'Your things'}</h1>
-        <span className="faint">{items.length} {tr ? 'eşya' : 'items'}</span>
+        <span className="faint">{items.length} {tr ? 'eşya' : items.length === 1 ? 'item' : 'items'}</span>
       </div>
       <p className="screen-sub">
         {tr ? 'Aldığın ürünler, fiyatları, fişleri ve notların. Hepsi bu tarayıcıda.' : 'What you bought, its price, receipts and notes. All in this browser.'}
@@ -101,7 +118,7 @@ export function VaultView(props: { language: 'en' | 'tr'; defaultCurrency?: stri
         </div>
         <label className="field">
           <span>{tr ? 'Fotoğraf (isteğe bağlı)' : 'Photo (optional)'}</span>
-          <input type="file" accept="image/*" onChange={(event) => setFile(event.target.files?.[0] ?? null)} aria-label={tr ? 'Fotoğraf' : 'Photo'} />
+          <input ref={fileRef} type="file" accept="image/*" onChange={(event) => setFile(event.target.files?.[0] ?? null)} aria-label={tr ? 'Fotoğraf' : 'Photo'} />
         </label>
         <textarea className="textarea" value={note} onChange={(event) => setNote(event.target.value)} placeholder={tr ? 'Not, garanti bitişi, fiş numarası…' : 'Note, warranty end, receipt number…'} aria-label={tr ? 'Not' : 'Note'} />
         {error && <p className="error">{error}</p>}
@@ -115,20 +132,24 @@ export function VaultView(props: { language: 'en' | 'tr'; defaultCurrency?: stri
         <div className="empty empty-bag"><Bag mood="sleep" size={48} />{tr ? 'Henüz bir eşya yok.' : 'Nothing in the vault yet.'}</div>
       ) : (
         <div className="card list">
-          {items.map((item) => (
-            <div className="watch-row" key={item.id}>
-              <VaultPhoto photoId={item.photoId} />
-              <div className="grow stack" style={{ gap: 3 }}>
-                <span className="title">{item.name}</span>
-                <span className="sub">{[item.price, item.currency, item.note].filter(Boolean).join(' · ')}</span>
-                <span className="faint">{new Date(item.updatedAt).toLocaleDateString(tr ? 'tr-TR' : 'en-GB')}</span>
+          {items.map((item) => {
+            const amount = item.price ? [item.price, item.currency].filter(Boolean).join(' ') : '';
+            const subtitle = [amount, item.note].filter(Boolean).join(' · ');
+            return (
+              <div className="watch-row" key={item.id}>
+                <VaultPhoto photoId={item.photoId} updatedAt={item.updatedAt} />
+                <div className="grow stack" style={{ gap: 3 }}>
+                  <span className="title">{item.name}</span>
+                  {subtitle && <span className="sub">{subtitle}</span>}
+                  <span className="faint">{new Date(item.updatedAt).toLocaleDateString(tr ? 'tr-TR' : 'en-GB')}</span>
+                </div>
+                <div className="watch-actions">
+                  <button type="button" className="button ghost small" onClick={() => startEdit(item)}>{tr ? 'Düzenle' : 'Edit'}</button>
+                  <button type="button" className="button ghost small" onClick={() => void deleteVaultItem(item).then(load)}>{tr ? 'Sil' : 'Delete'}</button>
+                </div>
               </div>
-              <div className="watch-actions">
-                <button type="button" className="button ghost small" onClick={() => startEdit(item)}>{tr ? 'Düzenle' : 'Edit'}</button>
-                <button type="button" className="button ghost small" onClick={() => void deleteVaultItem(item).then(load)}>{tr ? 'Sil' : 'Delete'}</button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </main>

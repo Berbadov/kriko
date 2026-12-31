@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 
 import { HOST_SOURCE_URL, installCommand, UNINSTALL_COMMAND } from '../agents/install';
@@ -26,13 +26,17 @@ function versionOf(version: string): string {
 export function AgentsSettings(props: { settings: Settings; onSave: (patch: Partial<Settings>) => Promise<Settings> }) {
   const tr = props.settings.language === 'tr';
   const agent = props.settings.agent;
+  const modelId = useId();
   const [agents, setAgents] = useState<AgentInfo[] | null>(null);
   const [missing, setMissing] = useState('');
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
   const [waiting, setWaiting] = useState(false);
+  const [modelDraft, setModelDraft] = useState(agent.model);
   const alive = useRef(true);
   const pollTimer = useRef(0);
+
+  useEffect(() => setModelDraft(agent.model), [agent.model]);
 
   const save = (patch: Partial<Settings['agent']>) => props.onSave({ agent: { ...agent, ...patch } });
 
@@ -134,25 +138,30 @@ export function AgentsSettings(props: { settings: Settings; onSave: (patch: Part
   const test = async () => {
     setBusy('test');
     setNote('');
+    let port: RuntimePort | undefined;
     try {
-      const port = agentHostApis().connect?.({ name: AGENTS_CHANNEL }) as RuntimePort | undefined;
+      const apis = agentHostApis();
+      const runtimeConnect = (apis.runtime as { connect?: (info?: { name?: string }) => RuntimePort } | undefined)?.connect;
+      const openPort = runtimeConnect?.bind(apis.runtime) ?? apis.connect?.bind(apis);
+      port = openPort?.({ name: AGENTS_CHANNEL });
       if (!port) throw new Error(tr ? 'Kriko arka planına ulaşılamadı.' : 'The Kriko background is not reachable.');
       const text = await new Promise<string>((resolve) => {
         const id = crypto.randomUUID();
         let reply = '';
-        port.onMessage.addListener((raw) => {
+        port!.onMessage.addListener((raw) => {
           const event = raw as AgentsPortEvent;
           if (event.id !== id) return;
           if (event.kind === 'text' && event.text) reply += event.text;
           if (event.kind === 'result') resolve(reply);
         });
-        port.onDisconnect.addListener(() => resolve(reply));
-        port.postMessage({ type: 'agents:run', id, agent: agent.id, prompt: 'Reply with exactly: OK', system: '', model: agent.model, timeoutMs: 90_000 });
+        port!.onDisconnect.addListener(() => resolve(reply));
+        port!.postMessage({ type: 'agents:run', id, agent: agent.id, prompt: 'Reply with exactly: OK', system: '', model: modelDraft, timeoutMs: 90_000 });
       });
       setNote(`${tr ? 'Yanıt' : 'Answer'}: ${text.slice(0, 200) || (tr ? 'boş' : 'empty')}`);
     } catch (error) {
-      setNote(error instanceof Error ? error.message : 'The test failed.');
+      setNote(error instanceof Error ? error.message : (tr ? 'Test başarısız oldu.' : 'The test failed.'));
     } finally {
+      try { port?.disconnect(); } catch { /* port may already be closed */ }
       setBusy('');
     }
   };
@@ -179,7 +188,7 @@ export function AgentsSettings(props: { settings: Settings; onSave: (patch: Part
     <section className="card stack agent-settings">
       <div className="spread">
         <span className="label">{tr ? 'Bilgisayarındaki AI ajanları' : 'AI agents on this computer'}</span>
-        {agents && <span className="chip" aria-pressed={connected}>{connected ? (tr ? 'bağlı' : 'connected') : (tr ? 'kurulu değil' : 'not installed')}</span>}
+        {agents && <span className={`chip${connected ? ' is-on' : ''}`}>{connected ? (tr ? 'bağlı' : 'connected') : (tr ? 'kurulu değil' : 'not installed')}</span>}
       </div>
 
       {!connected && (
@@ -242,8 +251,15 @@ export function AgentsSettings(props: { settings: Settings; onSave: (patch: Part
       )}
 
       <div className="field">
-        <span>{tr ? 'Model (isteğe bağlı)' : 'Model (optional)'}</span>
-        <input className="input" value={agent.model} placeholder={tr ? 'Ajanın varsayılanı' : 'The agent’s default'} onChange={(event) => void save({ model: event.target.value })} />
+        <label htmlFor={modelId} className="label">{tr ? 'Model (isteğe bağlı)' : 'Model (optional)'}</label>
+        <input
+          id={modelId}
+          className="input"
+          value={modelDraft}
+          placeholder={tr ? 'Ajanın varsayılanı' : 'The agent’s default'}
+          onChange={(event) => setModelDraft(event.target.value)}
+          onBlur={() => { if (modelDraft !== agent.model) void save({ model: modelDraft }); }}
+        />
       </div>
 
       <details className="setup-details">

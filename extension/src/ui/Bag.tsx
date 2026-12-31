@@ -103,19 +103,21 @@ export function Bag({ mood = 'idle', size = 64, className = '' }: { mood?: BagMo
       shapeRendering="crispEdges"
       aria-hidden="true"
     >
-      <g className="bag-body" transform={`translate(${ORIGIN_X} ${ORIGIN_Y})`}>
-        {cells(mood).map(([tone, x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={PAINT[tone]} />)}
-        {def.eye !== 'sleep' && (
-          <g className="bag-lids">
-            {EYE_AT.map(([y, x]) => <rect key={x} x={x} y={y} width={4} height={2} fill={PAINT.b} />)}
+      <g transform={`translate(${ORIGIN_X} ${ORIGIN_Y})`}>
+        <g className="bag-body">
+          {cells(mood).map(([tone, x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={PAINT[tone]} />)}
+          {def.eye !== 'sleep' && (
+            <g className="bag-lids">
+              {EYE_AT.map(([y, x]) => <rect key={x} x={x} y={y} width={4} height={2} fill={PAINT.b} />)}
+            </g>
+          )}
+        </g>
+        {def.extra.length > 0 && (
+          <g className="bag-extra">
+            {def.extra.map(([tone, [y, x]]) => <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={PAINT[tone]} />)}
           </g>
         )}
       </g>
-      {def.extra.length > 0 && (
-        <g className="bag-extra" transform={`translate(${ORIGIN_X} ${ORIGIN_Y})`}>
-          {def.extra.map(([tone, [y, x]]) => <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={PAINT[tone]} />)}
-        </g>
-      )}
     </svg>
   );
 }

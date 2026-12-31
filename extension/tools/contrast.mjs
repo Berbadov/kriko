@@ -39,7 +39,7 @@ export async function auditContrast(target, label) {
       const l2 = luminance(b);
       return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
     };
-    const backgroundOf = (element) => {
+    const backgroundCandidates = (element) => {
       const layers = [];
       let node = element;
       while (node) {
@@ -48,11 +48,24 @@ export async function auditContrast(target, label) {
         if (bg && bg.a >= 0.999) break;
         node = node.parentElement;
       }
-      if (!layers.length) return { r: 255, g: 255, b: 255, a: 1 };
-      let base = layers[layers.length - 1];
-      if (base.a < 0.999) base = over(base, { r: 255, g: 255, b: 255, a: 1 });
-      for (let index = layers.length - 2; index >= 0; index -= 1) base = over(layers[index], base);
-      return base;
+      if (!layers.length) return [{ r: 255, g: 255, b: 255, a: 1 }, { r: 0, g: 0, b: 0, a: 1 }];
+      const composite = (backdrop) => {
+        let base = layers[layers.length - 1];
+        if (base.a < 0.999) base = over(base, backdrop);
+        for (let index = layers.length - 2; index >= 0; index -= 1) base = over(layers[index], base);
+        return base;
+      };
+      if (layers[layers.length - 1].a >= 0.999) return [composite({ r: 255, g: 255, b: 255, a: 1 })];
+      return [composite({ r: 255, g: 255, b: 255, a: 1 }), composite({ r: 0, g: 0, b: 0, a: 1 })];
+    };
+    const worstContrast = (color, element) => {
+      let best = null;
+      for (const bg of backgroundCandidates(element)) {
+        const fg = color.a < 1 ? over(color, bg) : color;
+        const value = ratio(fg, bg);
+        if (!best || value < best.value) best = { value, bg };
+      }
+      return best;
     };
     const visible = (element) => {
       const style = getComputedStyle(element);
@@ -84,12 +97,10 @@ export async function auditContrast(target, label) {
       const color = parse(style.color);
       if (!color) continue;
       texts += 1;
-      const bg = backgroundOf(element);
-      const fg = color.a < 1 ? over(color, bg) : color;
+      const { value, bg } = worstContrast(color, element);
       const size = Number.parseFloat(style.fontSize);
       const weight = Number(style.fontWeight) || 400;
       const large = size >= 24 || (size >= 18.66 && weight >= 700);
-      const value = ratio(fg, bg);
       seen.push(value);
       const needed = large ? 3 : 4.5;
       if (value + 0.005 < needed) {
@@ -117,9 +128,7 @@ export async function auditContrast(target, label) {
       const color = parse(getComputedStyle(host).color);
       if (!color) continue;
       icons += 1;
-      const bg = backgroundOf(host);
-      const fg = color.a < 1 ? over(color, bg) : color;
-      const value = ratio(fg, bg);
+      const { value } = worstContrast(color, host);
       seen.push(value);
       if (value + 0.005 < 3) {
         failures.push({

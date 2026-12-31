@@ -114,8 +114,8 @@ function shadowStyle(): string {
     .bubble:focus-visible { outline: 2px solid #FFC27A; outline-offset: 2px; }
     .bubble:active { cursor: grabbing; }
     .hidden { display: none !important; }
-    .animating { transition: width 260ms cubic-bezier(.2,.8,.2,1), height 220ms cubic-bezier(.2,.8,.2,1), left 260ms cubic-bezier(.2,.8,.2,1), top 220ms cubic-bezier(.2,.8,.2,1); }
     @media (prefers-reduced-motion: no-preference) {
+      .animating { transition: width 260ms cubic-bezier(.2,.8,.2,1), height 220ms cubic-bezier(.2,.8,.2,1), left 260ms cubic-bezier(.2,.8,.2,1), top 220ms cubic-bezier(.2,.8,.2,1); }
       .frame { animation: in 420ms linear(0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%, 0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1) both; }
       @keyframes in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
     }
@@ -123,6 +123,8 @@ function shadowStyle(): string {
 }
 
 const LOGO = tileSvg(BUBBLE, 'kb');
+
+let mounting = false;
 
 async function mount(): Promise<void> {
   if (document.getElementById(HOST_ID)) {
@@ -134,290 +136,338 @@ async function mount(): Promise<void> {
     host.shadowRoot?.querySelector<HTMLIFrameElement>('iframe')?.focus();
     return;
   }
+  if (mounting) return;
+  mounting = true;
+  try {
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const rectKey = `${RECT_KEY}:${site()}`;
+    const bubbleKey = `${BUBBLE_KEY}:${site()}`;
+    const rect = clamp((await readRect(rectKey)) ?? defaultRect());
+    const storedSettings = await browser.storage.local.get('kriko.settings.v1').catch(() => ({})) as Record<string, { language?: unknown }>;
+    if (document.getElementById(HOST_ID)) return;
+    let base = rect;
+    let compact = false;
+    let hostDragging = false;
 
-  const previousFocus = document.activeElement as HTMLElement | null;
-  const rectKey = `${RECT_KEY}:${site()}`;
-  const bubbleKey = `${BUBBLE_KEY}:${site()}`;
-  const rect = clamp((await readRect(rectKey)) ?? defaultRect());
-  let base = rect;
-  let compact = false;
-  let hostDragging = false;
+    const host = document.createElement('div');
+    host.id = HOST_ID;
+    const shadow = host.attachShadow({ mode: 'open' });
+    const style = document.createElement('style');
+    style.textContent = shadowStyle();
 
-  const host = document.createElement('div');
-  host.id = HOST_ID;
-  const shadow = host.attachShadow({ mode: 'open' });
-  const style = document.createElement('style');
-  style.textContent = shadowStyle();
+    const wrap = document.createElement('div');
+    wrap.className = 'host';
 
-  const wrap = document.createElement('div');
-  wrap.className = 'host';
+    const frame = document.createElement('div');
+    frame.className = 'frame';
+    const iframe = document.createElement('iframe');
+    iframe.src = browser.runtime.getURL('/panel.html?surface=hover');
+    iframe.title = 'Kriko';
+    iframe.setAttribute('allow', 'clipboard-write; clipboard-read');
+    frame.append(iframe);
+    for (const direction of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
+      const handle = document.createElement('div');
+      handle.className = `rz ${direction}`;
+      handle.setAttribute('aria-hidden', 'true');
+      handle.addEventListener('pointerdown', (event) => startResize(event, direction));
+      frame.append(handle);
+    }
 
-  const frame = document.createElement('div');
-  frame.className = 'frame';
-  const iframe = document.createElement('iframe');
-  iframe.src = browser.runtime.getURL('/panel.html?surface=hover');
-  iframe.title = 'Kriko';
-  iframe.setAttribute('allow', 'clipboard-write; clipboard-read');
-  frame.append(iframe);
-  for (const direction of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
-    const handle = document.createElement('div');
-    handle.className = `rz ${direction}`;
-    handle.setAttribute('aria-hidden', 'true');
-    handle.addEventListener('pointerdown', (event) => startResize(event, direction));
-    frame.append(handle);
-  }
+    const tr = storedSettings?.['kriko.settings.v1']?.language === 'tr';
 
-  const storedSettings = await browser.storage.local.get('kriko.settings.v1').catch(() => ({})) as Record<string, { language?: unknown }>;
-  const tr = storedSettings?.['kriko.settings.v1']?.language === 'tr';
+    const bubble = document.createElement('button');
+    bubble.className = 'bubble hidden';
+    bubble.type = 'button';
+    bubble.setAttribute('aria-label', tr ? 'Kriko panelini aç' : 'Open Kriko panel');
+    bubble.innerHTML = LOGO;
 
-  const bubble = document.createElement('button');
-  bubble.className = 'bubble hidden';
-  bubble.type = 'button';
-  bubble.setAttribute('aria-label', tr ? 'Kriko panelini aç' : 'Open Kriko panel');
-  bubble.innerHTML = LOGO;
+    wrap.append(frame, bubble);
+    shadow.append(style, wrap);
+    document.documentElement.append(host);
 
-  wrap.append(frame, bubble);
-  shadow.append(style, wrap);
-  document.documentElement.append(host);
-
-  const apply = (next: Rect) => {
-    wrap.style.left = `${next.left}px`;
-    wrap.style.top = `${next.top}px`;
-    wrap.style.width = `${next.width}px`;
-    wrap.style.height = `${next.height}px`;
-  };
-  apply(rect);
-  // The host has no theme of its own; the page's scheme gives the border and
-  // shadow a sane default until the panel's own frame paints over it.
-  const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-  style.textContent += `\n.host { --kriko-edge: ${dark ? 'rgba(242,240,234,.16)' : 'rgba(31,30,26,.16)'}; }`;
-
-  const measure = (): Rect => {
-    const box = wrap.getBoundingClientRect();
-    return { left: box.left, top: box.top, width: box.width, height: box.height };
-  };
-
-  const startResize = (event: PointerEvent, direction: string) => {
-    event.preventDefault();
-    event.stopPropagation();
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const start = measure();
-    iframe.style.pointerEvents = 'none';
-    const move = (next: PointerEvent) => {
-      const dx = next.clientX - startX;
-      const dy = next.clientY - startY;
-      let { left, top, width, height } = start;
-      if (direction.includes('e')) width = start.width + dx;
-      if (direction.includes('s')) height = start.height + dy;
-      if (direction.includes('w')) { width = start.width - dx; left = start.left + dx; }
-      if (direction.includes('n')) { height = start.height - dy; top = start.top + dy; }
-      const minimumW = Math.max(MIN_W, 0);
-      const minimumH = Math.max(MIN_H, 0);
-      if (width < minimumW) { if (direction.includes('w')) left -= minimumW - width; width = minimumW; }
-      if (height < minimumH) { if (direction.includes('n')) top -= minimumH - height; height = minimumH; }
-      apply(clamp({ left, top, width, height }));
+    const apply = (next: Rect) => {
+      wrap.style.left = `${next.left}px`;
+      wrap.style.top = `${next.top}px`;
+      wrap.style.width = `${next.width}px`;
+      wrap.style.height = `${next.height}px`;
     };
-    const end = () => {
-      iframe.style.pointerEvents = '';
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
-      const final = measure();
-      base = final;
-      compact = false;
-      saveRect(rectKey, final);
+    apply(rect);
+    // The host has no theme of its own; the page's scheme gives the border and
+    // shadow a sane default until the panel's own frame paints over it.
+    const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    style.textContent += `\n.host { --kriko-edge: ${dark ? 'rgba(242,240,234,.16)' : 'rgba(31,30,26,.16)'}; }`;
+
+    const measure = (): Rect => {
+      const box = wrap.getBoundingClientRect();
+      return { left: box.left, top: box.top, width: box.width, height: box.height };
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
-  };
 
-  let cleanup = () => {};
-  const close = () => {
-    cleanup();
-    host.remove();
-    previousFocus?.focus?.();
-  };
-
-  let stopDrag: (() => void) | undefined;
-  const beginDrag = (originX: number, originY: number) => {
-    if (hostDragging || frame.classList.contains('hidden')) return;
-    const start = measure();
-    hostDragging = true;
-    wrap.classList.remove('animating');
-    iframe.style.pointerEvents = 'none';
-    const move = (event: PointerEvent) => {
-      if (event.buttons === 0) {
-        end();
-        return;
-      }
-      const { rect: next } = magnet({
-        ...start,
-        left: start.left + (event.screenX - originX),
-        top: start.top + (event.screenY - originY),
-      });
-      apply(next);
+    let stopResize: (() => void) | undefined;
+    const startResize = (event: PointerEvent, direction: string) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      stopResize?.();
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const start = measure();
+      iframe.style.pointerEvents = 'none';
+      const move = (next: PointerEvent) => {
+        const dx = next.clientX - startX;
+        const dy = next.clientY - startY;
+        let { left, top, width, height } = start;
+        if (direction.includes('e')) width = start.width + dx;
+        if (direction.includes('s')) height = start.height + dy;
+        if (direction.includes('w')) {
+          width = start.width - dx;
+          left = start.left + dx;
+          if (left < MARGIN) {
+            left = MARGIN;
+            width = start.left + start.width - left;
+          }
+        }
+        if (direction.includes('n')) {
+          height = start.height - dy;
+          top = start.top + dy;
+          if (top < MARGIN) {
+            top = MARGIN;
+            height = start.top + start.height - top;
+          }
+        }
+        const minimumW = Math.max(MIN_W, 0);
+        const minimumH = Math.max(MIN_H, 0);
+        if (width < minimumW) { if (direction.includes('w')) left = start.left + start.width - minimumW; width = minimumW; }
+        if (height < minimumH) { if (direction.includes('n')) top = start.top + start.height - minimumH; height = minimumH; }
+        apply(clamp({ left, top, width, height }));
+      };
+      const end = () => {
+        iframe.style.pointerEvents = '';
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+        window.removeEventListener('blur', end);
+        stopResize = undefined;
+        const final = measure();
+        base = final;
+        compact = false;
+        saveRect(rectKey, final);
+      };
+      stopResize = end;
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+      window.addEventListener('blur', end);
     };
-    const end = () => {
-      iframe.style.pointerEvents = '';
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
-      window.removeEventListener('blur', end);
-      hostDragging = false;
-      stopDrag = undefined;
-      const final = measure();
-      base = final;
-      saveRect(rectKey, final);
+
+    let cleanup = () => {};
+    const close = () => {
+      cleanup();
+      host.remove();
+      previousFocus?.focus?.();
     };
-    stopDrag = end;
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
-    window.addEventListener('blur', end);
-  };
 
-  const showBubble = (at?: { left: number; top: number }) => {
-    frame.classList.add('hidden');
-    bubble.classList.remove('hidden');
-    const box = measure();
-    const left = at?.left ?? Math.max(MARGIN, Math.min(box.left + box.width - BUBBLE - 10, window.innerWidth - BUBBLE - MARGIN));
-    const top = at?.top ?? Math.max(MARGIN, Math.min(box.top + box.height - BUBBLE - 10, window.innerHeight - BUBBLE - MARGIN));
-    bubble.style.left = `${left}px`;
-    bubble.style.top = `${top}px`;
-    saveRect(bubbleKey, { left, top, width: BUBBLE, height: BUBBLE });
-    bubble.focus();
-  };
+    let stopDrag: (() => void) | undefined;
+    const beginDrag = (originX: number, originY: number) => {
+      if (hostDragging || frame.classList.contains('hidden')) return;
+      const start = measure();
+      hostDragging = true;
+      wrap.classList.remove('animating');
+      iframe.style.pointerEvents = 'none';
+      const move = (event: PointerEvent) => {
+        if (event.buttons === 0) {
+          end();
+          return;
+        }
+        const { rect: next } = magnet({
+          ...start,
+          left: start.left + (event.screenX - originX),
+          top: start.top + (event.screenY - originY),
+        });
+        apply(next);
+      };
+      const end = () => {
+        iframe.style.pointerEvents = '';
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+        window.removeEventListener('blur', end);
+        hostDragging = false;
+        stopDrag = undefined;
+        const final = measure();
+        base = final;
+        saveRect(rectKey, final);
+      };
+      stopDrag = end;
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+      window.addEventListener('blur', end);
+    };
 
-  const restore = () => {
-    bubble.classList.add('hidden');
-    frame.classList.remove('hidden');
-    // Grow out of the bubble's spot, then land on the remembered panel rect.
-    const bubbleRect = bubble.getBoundingClientRect();
-    wrap.classList.add('animating');
-    apply(clamp({ ...base, left: Math.min(base.left, bubbleRect.left), top: Math.min(base.top, bubbleRect.top) }));
-    window.setTimeout(() => {
-      apply(clamp(base));
-    }, 30);
-    window.setTimeout(() => wrap.classList.remove('animating'), 320);
-    iframe.focus();
-  };
-
-  bubble.addEventListener('pointerdown', (event) => {
-    event.preventDefault();
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const start = { left: bubble.getBoundingClientRect().left, top: bubble.getBoundingClientRect().top };
-    let moved = false;
-    const move = (next: PointerEvent) => {
-      const dx = next.clientX - startX;
-      const dy = next.clientY - startY;
-      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
-      const left = Math.max(MARGIN, Math.min(start.left + dx, window.innerWidth - BUBBLE - MARGIN));
-      const top = Math.max(MARGIN, Math.min(start.top + dy, window.innerHeight - BUBBLE - MARGIN));
+    const showBubble = (at?: { left: number; top: number }) => {
+      frame.classList.add('hidden');
+      bubble.classList.remove('hidden');
+      const box = measure();
+      const left = at?.left ?? Math.max(MARGIN, Math.min(box.left + box.width - BUBBLE - 10, window.innerWidth - BUBBLE - MARGIN));
+      const top = at?.top ?? Math.max(MARGIN, Math.min(box.top + box.height - BUBBLE - 10, window.innerHeight - BUBBLE - MARGIN));
       bubble.style.left = `${left}px`;
       bubble.style.top = `${top}px`;
+      saveRect(bubbleKey, { left, top, width: BUBBLE, height: BUBBLE });
+      bubble.focus();
     };
-    const end = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
-      const box = bubble.getBoundingClientRect();
-      saveRect(bubbleKey, { left: box.left, top: box.top, width: BUBBLE, height: BUBBLE });
-      if (!moved) restore();
+
+    const restore = () => {
+      const measured = bubble.getBoundingClientRect();
+      const bubbleRect = measured.width > 0 ? measured : base;
+      bubble.classList.add('hidden');
+      frame.classList.remove('hidden');
+      wrap.classList.add('animating');
+      apply(clamp({ ...base, left: Math.min(base.left, bubbleRect.left), top: Math.min(base.top, bubbleRect.top) }));
+      window.setTimeout(() => {
+        apply(clamp(base));
+      }, 30);
+      window.setTimeout(() => wrap.classList.remove('animating'), 320);
+      iframe.focus();
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
-  });
 
-  const setWide = (wide: boolean) => {
-    const target = wide
-      ? { ...measure(), width: Math.min(1100, Math.round(window.innerWidth * 0.9)) }
-      : { ...base };
-    const next = clamp(target);
-    wrap.classList.add('animating');
-    apply(next);
-    window.setTimeout(() => wrap.classList.remove('animating'), 320);
-  };
+    bubble.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        restore();
+      }
+    });
 
-  const toggleCompact = () => {
-    compact = !compact;
-    const from = measure();
-    const next = compact
-      ? { ...from, height: Math.min(430, window.innerHeight - 16) }
-      : { ...base };
-    wrap.classList.add('animating');
-    apply(clamp(next));
-    window.setTimeout(() => {
-      wrap.classList.remove('animating');
-      if (!compact) base = clamp(base);
-    }, 240);
-  };
+    bubble.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const start = { left: bubble.getBoundingClientRect().left, top: bubble.getBoundingClientRect().top };
+      let moved = false;
+      const move = (next: PointerEvent) => {
+        const dx = next.clientX - startX;
+        const dy = next.clientY - startY;
+        if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+        const left = Math.max(MARGIN, Math.min(start.left + dx, window.innerWidth - BUBBLE - MARGIN));
+        const top = Math.max(MARGIN, Math.min(start.top + dy, window.innerHeight - BUBBLE - MARGIN));
+        bubble.style.left = `${left}px`;
+        bubble.style.top = `${top}px`;
+      };
+      const end = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+        const box = bubble.getBoundingClientRect();
+        saveRect(bubbleKey, { left: box.left, top: box.top, width: BUBBLE, height: BUBBLE });
+        if (!moved) restore();
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+    });
 
-  const minimize = () => showBubble();
-  const collapseToZero = () => close();
-
-  const onResize = () => {
-    apply(clamp(measure()));
-    base = clamp(base);
-    saveRect(rectKey, measure());
-  };
-  window.addEventListener('resize', onResize);
-
-  const onMessage = (event: MessageEvent) => {
-    if (event.source !== iframe.contentWindow) return;
-    const data = event.data as { kriko?: string; dx?: number; dy?: number } | null;
-    const type = data?.kriko;
-    if (type === 'close') close();
-    else if (type === 'minimize') minimize();
-    else if (type === 'compact') toggleCompact();
-    else if (type === 'width') setWide(Boolean(data?.dx));
-    else if (type === 'dragstart') beginDrag(data?.dx ?? 0, data?.dy ?? 0);
-    else if (type === 'dragend') stopDrag?.();
-    else if (type === 'drag' && !hostDragging) {
-      const box = measure();
-      const { rect: next, snapped } = magnet({
-        ...box,
-        left: box.left + (data?.dx ?? 0),
-        top: box.top + (data?.dy ?? 0),
-      });
-      wrap.classList.toggle('animating', snapped && !iframe.matches(':active'));
+    const setWide = (wide: boolean) => {
+      const target = wide
+        ? { ...measure(), width: Math.min(1100, Math.round(window.innerWidth * 0.9)) }
+        : { ...base };
+      const next = clamp(target);
+      wrap.classList.add('animating');
       apply(next);
-      base = next;
-      saveRect(rectKey, next);
-      window.setTimeout(() => wrap.classList.remove('animating'), 140);
-    }
-  };
-  window.addEventListener('message', onMessage);
+      window.setTimeout(() => wrap.classList.remove('animating'), 320);
+    };
 
-  // The whole top 8 px of the frame is a fallback drag strip; the in-panel
-  // header and its visible grip do the same job through postMessage.
-  const strip = document.createElement('div');
-  strip.style.cssText = 'position:absolute;left:10px;right:10px;top:0;height:6px;cursor:grab;';
-  strip.addEventListener('pointerdown', (event) => {
-    event.preventDefault();
-    beginDrag(event.screenX, event.screenY);
-  });
-  frame.append(strip);
+    const toggleCompact = () => {
+      compact = !compact;
+      const from = measure();
+      const next = compact
+        ? { ...from, height: Math.min(430, window.innerHeight - 16) }
+        : { ...base };
+      wrap.classList.add('animating');
+      apply(clamp(next));
+      window.setTimeout(() => {
+        wrap.classList.remove('animating');
+        if (!compact) base = clamp(base);
+      }, 240);
+    };
 
-  iframe.addEventListener('load', () => iframe.focus());
+    const minimize = () => showBubble();
+    const collapseToZero = () => close();
 
-  host.addEventListener('kriko-close', collapseToZero);
-  host.addEventListener('kriko-restore', restore);
-  // A removed host leaves no listeners behind.
-  const observer = new MutationObserver(() => {
-    if (document.getElementById(HOST_ID)) return;
-    cleanup();
-  });
-  cleanup = () => {
-    stopDrag?.();
-    window.removeEventListener('resize', onResize);
-    window.removeEventListener('message', onMessage);
-    observer.disconnect();
-  };
-  observer.observe(document.documentElement, { childList: true });
+    let resizeSaveTimer: number | undefined;
+    const onResize = () => {
+      if (!bubble.classList.contains('hidden')) {
+        const box = bubble.getBoundingClientRect();
+        const left = Math.max(MARGIN, Math.min(box.left, window.innerWidth - BUBBLE - MARGIN));
+        const top = Math.max(MARGIN, Math.min(box.top, window.innerHeight - BUBBLE - MARGIN));
+        bubble.style.left = `${left}px`;
+        bubble.style.top = `${top}px`;
+        window.clearTimeout(resizeSaveTimer);
+        resizeSaveTimer = window.setTimeout(() => saveRect(bubbleKey, { left, top, width: BUBBLE, height: BUBBLE }), 150);
+        return;
+      }
+      apply(clamp(measure()));
+      base = clamp(base);
+      window.clearTimeout(resizeSaveTimer);
+      resizeSaveTimer = window.setTimeout(() => saveRect(rectKey, measure()), 150);
+    };
+    window.addEventListener('resize', onResize);
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== iframe.contentWindow) return;
+      const data = event.data as { kriko?: string; dx?: number; dy?: number } | null;
+      const type = data?.kriko;
+      if (type === 'close') close();
+      else if (type === 'minimize') minimize();
+      else if (type === 'compact') toggleCompact();
+      else if (type === 'width') setWide(Boolean(data?.dx));
+      else if (type === 'dragstart') beginDrag(data?.dx ?? 0, data?.dy ?? 0);
+      else if (type === 'dragend') stopDrag?.();
+      else if (type === 'drag' && !hostDragging) {
+        const box = measure();
+        const { rect: next, snapped } = magnet({
+          ...box,
+          left: box.left + (data?.dx ?? 0),
+          top: box.top + (data?.dy ?? 0),
+        });
+        wrap.classList.toggle('animating', snapped && !iframe.matches(':active'));
+        apply(next);
+        base = next;
+        saveRect(rectKey, next);
+        window.setTimeout(() => wrap.classList.remove('animating'), 140);
+      }
+    };
+    window.addEventListener('message', onMessage);
+
+    // Clear the north resize handle so both stay independently reachable.
+    const strip = document.createElement('div');
+    strip.style.cssText = 'position:absolute;left:10px;right:10px;top:5px;height:6px;cursor:grab;';
+    strip.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      beginDrag(event.screenX, event.screenY);
+    });
+    frame.append(strip);
+
+    iframe.addEventListener('load', () => iframe.focus());
+
+    host.addEventListener('kriko-close', collapseToZero);
+    host.addEventListener('kriko-restore', restore);
+    const observer = new MutationObserver(() => {
+      if (document.getElementById(HOST_ID)) return;
+      cleanup();
+    });
+    cleanup = () => {
+      stopDrag?.();
+      stopResize?.();
+      window.clearTimeout(resizeSaveTimer);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('message', onMessage);
+      observer.disconnect();
+    };
+    observer.observe(document.documentElement, { childList: true });
+  } finally {
+    mounting = false;
+  }
 }
 
 export default defineUnlistedScript(async () => {

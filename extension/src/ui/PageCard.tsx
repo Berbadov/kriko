@@ -20,13 +20,19 @@ export function PageCard(props: {
   const { product, tr } = props;
   const letter = (product.host || product.title || '?')[0].toUpperCase();
   const price = [product.price, product.currency].filter(Boolean).join(' ');
+  const href = product.url ? cleanOutboundUrl(product.url) : '';
+  const safeHref = /^https?:\/\//i.test(href) ? href : '';
   return (
     <section className="page-card" aria-label={tr ? 'Açık sayfadaki ürün' : 'Product on this page'}>
       <span className="page-card-fav" aria-hidden="true">{letter}</span>
       <div className="page-card-copy">
-        <a className="page-card-name" href={cleanOutboundUrl(product.url || '')} target="_blank" rel="noopener noreferrer">
-          {product.title}
-        </a>
+        {safeHref ? (
+          <a className="page-card-name" href={safeHref} target="_blank" rel="noopener noreferrer">
+            {product.title}
+          </a>
+        ) : (
+          <span className="page-card-name">{product.title}</span>
+        )}
         <span className="page-card-meta">{[price, product.host].filter(Boolean).join(' · ') || (tr ? 'Fiyat okunamadı' : 'Price not found')}</span>
       </div>
       <div className="page-card-actions">

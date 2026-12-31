@@ -6,6 +6,12 @@ import { categories, loadCategory, productFor, searchProducts } from '../catalog
 import { cleanOutboundUrl } from '@engine/outboundUrl';
 import { Icon } from './Icon';
 
+const SEVERITY_LABEL: Record<string, { en: string; tr: string }> = {
+  high: { en: 'High', tr: 'Yüksek' },
+  medium: { en: 'Medium', tr: 'Orta' },
+  low: { en: 'Low', tr: 'Düşük' },
+};
+
 export function CatalogView(props: { language: 'en' | 'tr'; onAsk: (question: string) => void }) {
   const tr = props.language === 'tr';
   const [query, setQuery] = useState('');
@@ -31,6 +37,8 @@ export function CatalogView(props: { language: 'en' | 'tr'; onAsk: (question: st
     }
     setCategory(loaded);
     setProduct(await productFor(row));
+    setQuery('');
+    setRows([]);
   };
 
   const openCategory = async (id: string) => {
@@ -81,7 +89,7 @@ export function CatalogView(props: { language: 'en' | 'tr'; onAsk: (question: st
               <span className="lead" aria-hidden="true">{row.b[0]?.toUpperCase() ?? '?'}</span>
               <span className="grow stack" style={{ gap: 3 }}>
                 <span className="title">{row.l}</span>
-                <span className="sub">{row.b} · {row.a.slice(0, 2).join(' · ')}</span>
+                <span className="sub">{[row.b, ...row.a.slice(0, 2)].filter(Boolean).join(' · ')}</span>
               </span>
               <span className="count" aria-hidden="true">{row.n}</span>
               <Icon name="chevron" size={15} className="chev" />
@@ -107,7 +115,7 @@ export function CatalogView(props: { language: 'en' | 'tr'; onAsk: (question: st
                   <span className="lead" aria-hidden="true">{item.brand[0]?.toUpperCase() ?? '?'}</span>
                   <span className="grow stack" style={{ gap: 3 }}>
                     <span className="title">{item.label}</span>
-                    <span className="sub">{item.brand} · {item.model}</span>
+                    <span className="sub">{[item.brand, item.model].filter(Boolean).join(' · ')}</span>
                   </span>
                   <span className="count" aria-hidden="true">{item.findings.length}</span>
                   <Icon name="chevron" size={15} className="chev" />
@@ -120,24 +128,30 @@ export function CatalogView(props: { language: 'en' | 'tr'; onAsk: (question: st
               <div className="spread">
                 <div className="stack" style={{ gap: 3 }}>
                   <h2 className="section-title">{product.label}</h2>
-                  <span className="faint">{product.brand} · {product.model}</span>
+                  <span className="faint">{[product.brand, product.model].filter(Boolean).join(' · ')}</span>
                 </div>
                 <button type="button" className="button ghost small" onClick={() => setProduct(null)}>{tr ? 'Geri' : 'Back'}</button>
               </div>
               <p className="hint">
-                {tr ? `${product.findings.length} kaynaklı bulgu. Önem sırasına göre.` : `${product.findings.length} sourced findings, most serious first.`}
+                {tr
+                  ? `${product.findings.length} kaynaklı bulgu. Önem sırasına göre.`
+                  : `${product.findings.length} sourced ${product.findings.length === 1 ? 'finding' : 'findings'}, most serious first.`}
               </p>
-              {product.findings.map((finding, index) => (
-                <article className="finding" key={`${finding.url}-${index}`}>
-                  <div className="row">
-                    <span className={`severity ${finding.severity}`}>{finding.severity}</span>
-                    <h3>{finding.title[props.language] || finding.title.en}</h3>
-                  </div>
-                  <p>{finding.body[props.language] || finding.body.en}</p>
-                  <p>{finding.advice[props.language] || finding.advice.en}</p>
-                  <a href={cleanOutboundUrl(finding.url)} target="_blank" rel="noopener noreferrer">{tr ? 'kaynağı aç' : 'open source'}</a>
-                </article>
-              ))}
+              {product.findings.map((finding, index) => {
+                const rawUrl = finding.url ? cleanOutboundUrl(finding.url) : '';
+                const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
+                return (
+                  <article className="finding" key={`${finding.url}-${index}`}>
+                    <div className="row">
+                      <span className={`severity ${finding.severity}`}>{SEVERITY_LABEL[finding.severity]?.[props.language] ?? finding.severity}</span>
+                      <h3>{finding.title[props.language] || finding.title.en}</h3>
+                    </div>
+                    <p>{finding.body[props.language] || finding.body.en}</p>
+                    <p>{finding.advice[props.language] || finding.advice.en}</p>
+                    {safeUrl && <a href={safeUrl} target="_blank" rel="noopener noreferrer">{tr ? 'kaynağı aç' : 'open source'}</a>}
+                  </article>
+                );
+              })}
               <button type="button" className="button block" onClick={() => props.onAsk(askQuestion(product.label, props.language))}>
                 {tr ? 'Kriko’ya sor' : 'Ask Kriko'}
               </button>

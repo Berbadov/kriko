@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { CURRENCIES, type Currency } from '@engine/currency';
 
 import { firstRunCurrency, firstRunLanguage, regionCurrency } from '../i18n/resolve';
@@ -15,6 +15,7 @@ import {
   type OwnProvider,
 } from '../providers/types';
 export function FirstRun(props: { settings: Settings; onDone: (patch: Partial<Settings>) => void }) {
+  const idPrefix = useId();
   const detected = firstRunLanguage();
   const [language, setLanguage] = useState<'en' | 'tr'>(detected);
   const initialCurrency = firstRunCurrency();
@@ -86,8 +87,8 @@ export function FirstRun(props: { settings: Settings; onDone: (patch: Partial<Se
           </div>
         </div>
         <div className="field">
-          <span>{tr ? 'Para birimi' : 'Currency'}</span>
-          <select className="select" value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>
+          <label htmlFor={`${idPrefix}-currency`} className="label">{tr ? 'Para birimi' : 'Currency'}</label>
+          <select id={`${idPrefix}-currency`} className="select" value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>
             {CURRENCIES.map((code) => <option key={code} value={code}>{code}</option>)}
           </select>
           <span className="hint">
@@ -132,8 +133,9 @@ export function FirstRun(props: { settings: Settings; onDone: (patch: Partial<Se
         {route === 'own' && (
           <div className="stack">
             <div className="field">
-              <span>{tr ? 'Sağlayıcı' : 'Provider'}</span>
+              <label htmlFor={`${idPrefix}-provider`} className="label">{tr ? 'Sağlayıcı' : 'Provider'}</label>
               <select
+                id={`${idPrefix}-provider`}
                 className="select"
                 value={provider}
                 onChange={(event) => {
@@ -148,8 +150,9 @@ export function FirstRun(props: { settings: Settings; onDone: (patch: Partial<Se
             </div>
             {local && (
               <div className="field">
-                <span>Base URL</span>
+                <label htmlFor={`${idPrefix}-base`} className="label">{tr ? 'Sunucu adresi' : 'Base URL'}</label>
                 <input
+                  id={`${idPrefix}-base`}
                   className="input"
                   value={baseUrl}
                   placeholder={OWN_PROVIDER_BASE_URL[provider] ?? 'http://localhost:11434/v1'}
@@ -158,12 +161,13 @@ export function FirstRun(props: { settings: Settings; onDone: (patch: Partial<Se
               </div>
             )}
             <div className="field">
-              <span>
+              <label htmlFor={`${idPrefix}-key`} className="label">
                 {isLocalProvider(provider)
                   ? (tr ? 'API anahtarı (isteğe bağlı)' : 'API key (optional)')
-                  : 'API key'}
-              </span>
+                  : (tr ? 'API anahtarı' : 'API key')}
+              </label>
               <input
+                id={`${idPrefix}-key`}
                 className="input"
                 type="password"
                 value={apiKey}
